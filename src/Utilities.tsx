@@ -1,0 +1,265 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Search,
+  Download,
+  FileUp,
+  FileText,
+  ListChecks,
+  ChevronRight,
+  TriangleAlert,
+  HardDrive,
+} from "lucide-react";
+import { Counts, Dialog, useApp } from "./core";
+import { dump, parseBackup } from "./model";
+
+function Highlight({ text, query }: { text: string; query: string }) {
+  const pos = text.toLocaleLowerCase().indexOf(query);
+  if (pos < 0) return text;
+  return (
+    <>
+      {text.slice(0, pos)}
+      <mark>{text.slice(pos, pos + query.length)}</mark>
+      {text.slice(pos + query.length)}
+    </>
+  );
+}
+export function SearchDialog() {
+  const { d, open, go } = useApp();
+  const [text, setText] = useState("");
+  const query = text.toLocaleLowerCase().trim();
+  const all = useMemo(() => {
+    const chapters = new Map(d.chapters.map((c) => [c.id, c.name]));
+    return [
+      ...d.notes.map((n) => ({
+        id: n.id,
+        s: n.subjectId,
+        title: n.title,
+        kind: "筆記",
+        content:
+          n.tags.join(" ") +
+          " " +
+          n.content.replace(/data:image\/[^)\s]+/g, "[圖片]"),
+        chapter: chapters.get(n.chapterId),
+      })),
+      ...d.questions.map((q) => ({
+        id: q.id,
+        s: q.subjectId,
+        title: q.question,
+        kind: "題目",
+        content: q.options.join(" ") + " " + q.answer + " " + q.explanation,
+        chapter: chapters.get(q.chapterId),
+      })),
+      ...d.examRecords.map((r) => ({
+        id: r.id,
+        s: r.subjectId,
+        title: r.title,
+        kind: "考古題",
+        content: r.note,
+        chapter: r.school + " " + r.year,
+      })),
+    ];
+  }, [d]);
+  const result = query
+    ? all.filter((x) =>
+        [x.title, x.chapter, x.content].some((s) =>
+          s?.toLocaleLowerCase().includes(query),
+        ),
+      )
+    : [];
+  return (
+    <Dialog wide title="搜尋學習資料">
+      <label className="find">
+        <Search />
+        <input
+          data-focus
+          type="search"
+          placeholder="搜尋筆記、題目、章節或標籤…"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+      </label>
+      <div className="results">
+        {query ? (
+          <p className="hint">
+            {result.length
+              ? "找到 " + result.length + " 筆結果"
+              : "找不到符合的內容，試試其他關鍵字。"}
+          </p>
+        ) : (
+          <p className="hint">輸入關鍵字，跨科目搜尋所有內容。</p>
+        )}
+        {d.subjects.map((s) => {
+          const group = result.filter((r) => r.s === s.id);
+          if (!group.length) return null;
+          return (
+            <section key={s.id}>
+              <h3>
+                <i style={{ background: s.color }} />
+                {s.name}
+              </h3>
+              {group.map((x) => {
+                const body = x.content;
+                const at = body.toLowerCase().indexOf(query);
+                return (
+                  <button
+                    className="rowMain"
+                    key={x.kind + x.id}
+                    onClick={() =>
+                      x.kind === "題目"
+                        ? open({ kind: "practice", ids: [x.id] })
+                        : go((x.kind === "筆記" ? "note/" : "exam/") + x.id)
+                    }
+                  >
+                    {x.kind === "題目" ? <ListChecks /> : <FileText />}
+                    <div className="rowText">
+                      <strong>
+                        <Highlight text={x.title} query={query} />
+                      </strong>
+                      <small>
+                        {x.kind} ·{" "}
+                        <Highlight
+                          text={
+                            (x.chapter || "") +
+                            (at >= 0
+                              ? " · " +
+                                body.slice(Math.max(0, at - 15), at + 50)
+                              : "")
+                          }
+                          query={query}
+                        />
+                      </small>
+                    </div>
+                    <ChevronRight />
+                  </button>
+                );
+              })}
+            </section>
+          );
+        })}
+      </div>
+    </Dialog>
+  );
+}
+
+export function Backup({ file }: { file?: File }) {
+  const { d, change, go, busy } = useApp();
+  const [ready, setReady] = useState<ReturnType<typeof parseBackup>>();
+  const [problem, setProblem] = useState("");
+  const [reading, setReading] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  async function read(f: File) {
+    setReady(undefined);
+    setChecked(false);
+    setReading(true);
+    setProblem("");
+    try {
+      setReady(parseBackup(await f.text()));
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      setReading(false);
+    }
+  }
+  useEffect(() => {
+    if (file) read(file);
+  }, [file]);
+  const download = () => {
+    const a = document.createElement("a");
+    a.download =
+      "StudyShelf-" + new Date().toISOString().slice(0, 10) + ".json";
+    const url = URL.createObjectURL(
+      new Blob([dump(d)], { type: "application/json" }),
+    );
+    a.href = url;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  };
+  return (
+    <Dialog title="備份與還原" wide>
+      <div className="backup">
+        <h3>
+          <HardDrive />
+          目前的本機資料
+        </h3>
+        <Counts d={d} />
+        <p className="hint">
+          僅儲存在此裝置的瀏覽器中。換裝置、網址或清除瀏覽資料前，請先備份。
+        </p>
+        <button className="btn primary" onClick={download}>
+          <Download />
+          匯出 JSON 備份
+        </button>
+        <hr />
+        <h3>從備份還原</h3>
+        <input
+          ref={input}
+          hidden
+          type="file"
+          accept=".json"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) read(f);
+            e.target.value = "";
+          }}
+        />
+        <button
+          className="btn"
+          disabled={reading}
+          onClick={() => input.current?.click()}
+        >
+          <FileUp />
+          {reading ? "讀取中…" : "選擇 JSON 備份檔"}
+        </button>
+        {problem && (
+          <p className="warning" role="alert">
+            {problem}
+          </p>
+        )}
+        {ready && (
+          <>
+            <div className="backupPreview">
+              <strong>
+                備份預覽 · {new Date(ready.exportedAt).toLocaleString("zh-TW")}
+              </strong>
+              <Counts d={ready.data} />
+              <p className="hint">
+                另含 {ready.data.chapters.length} 個章節、
+                {ready.data.answerHistory.length} 次作答、
+                {ready.data.examRecords.length} 份考古題及{" "}
+                {ready.data.inboxItems.length} 筆收件匣資料。
+              </p>
+            </div>
+            <p className="warning">
+              <TriangleAlert />
+              還原會完整取代目前的學習資料。建議先匯出備份。
+            </p>
+            <label className="ack">
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={(e) => setChecked(e.target.checked)}
+              />
+              我同意以這份備份覆蓋本機資料
+            </label>
+            <button
+              className="btn danger"
+              disabled={!checked || busy}
+              onClick={() =>
+                change(
+                  (data) => {
+                    Object.assign(data, ready.data);
+                  },
+                  "備份還原完成",
+                  () => go(""),
+                )
+              }
+            >
+              確認還原
+            </button>
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}

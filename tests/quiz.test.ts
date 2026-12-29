@@ -36,3 +36,26 @@ test("JSON accepts a complete empty library and rejects orphan records", () => {
   });
   expect(() => parseBackup(dump(data))).toThrow(/關聯/);
 });
+
+test("多種 True/False 格式及多行解析", () => {
+  const parsed = parseQuiz(
+    "Q: 測試一\nTrue\nFalse\nANSWER: False\nEXPLAIN: 解一\n解二\n---\nQ: 測試二\nA. True\nB. False\nANSWER: A",
+  );
+  expect(parsed.errors).toEqual([]);
+  expect(parsed.items[0]).toMatchObject({
+    type: "truefalse",
+    answer: "B",
+    explanation: "解一\n解二",
+  });
+  expect(parsed.items[1]).toMatchObject({ type: "truefalse", answer: "A" });
+});
+test("拒絕不完整的題目，避免只存一部分", () => {
+  for (const bad of [
+    "Q: A\nA. x\nB. y",
+    "Q: A\nA. x\nC. y\nANSWER: A",
+    "Q: A\nANSWER: x\nQ: B\nANSWER: y",
+    "Q: \nANSWER: x",
+  ]) {
+    expect(parseQuiz(bad).errors[0]).toContain("第 1 題");
+  }
+});
