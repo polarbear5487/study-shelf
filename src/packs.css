@@ -312,9 +312,9 @@ button.summaryCell:hover {
 }
 .packOpen {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(180px, 21%) minmax(
-      170px,
-      20%
+  grid-template-columns: auto minmax(0, 1fr) minmax(232px, 25%) minmax(
+      196px,
+      21%
     ) auto;
   gap: 18px;
   align-items: center;
@@ -426,12 +426,14 @@ button.summaryCell:hover {
   overflow: hidden;
 }
 .matches {
-  color: var(--hot);
+  color: color-mix(in srgb, var(--hot) 76%, var(--text));
+  font-weight: 700;
 }
 .packNumbers {
-  gap: 18px;
+  gap: 12px;
   justify-content: center;
-  white-space: nowrap;
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
 .packNumbers strong {
   font-size: 19px;
@@ -444,17 +446,21 @@ button.summaryCell:hover {
 }
 .packNumbers span {
   border-left: 1px solid var(--line);
-  padding-left: 18px;
+  padding-left: 12px;
 }
 .packNumbers b {
   font-size: 17px;
   color: var(--text);
-  margin-left: 4px;
 }
 .lastSession {
   justify-content: center;
   gap: 6px;
   margin: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.lastSession time span {
+  white-space: nowrap;
 }
 .lastSession svg {
   width: 15px;
@@ -514,8 +520,15 @@ button.summaryCell:hover {
   font-weight: 650;
   font-size: 17px;
 }
-.questionPreview .btn {
-  justify-self: end;
+.previewActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+.previewActions .btn {
+  padding-inline: clamp(9px, 3vw, 17px);
 }
 .entry .questionPreview {
   padding: 22px clamp(24px, 5vw, 60px);
@@ -599,6 +612,9 @@ button.summaryCell:hover {
   }
   .packNumbers span {
     padding-left: 10px;
+  }
+  .lastSession time span {
+    display: block;
   }
   .packCard .packActions {
     right: 9px;
@@ -813,11 +829,13 @@ button.summaryCell:hover {
     margin-left: 1px;
   }
   .lastSession {
-    position: absolute;
-    bottom: 17px;
-    right: 15px;
-    max-width: 48%;
+    grid-column: 1/-1;
+    justify-content: flex-start;
     gap: 4px;
+    margin-top: -5px;
+  }
+  .lastSession time span {
+    display: inline;
   }
   .packMeta {
     gap: 5px;
@@ -871,14 +889,18 @@ button.summaryCell:hover {
   .packNumbers span {
     padding-left: 6px;
   }
-  .lastSession {
-    font-size: 11px;
-    right: 11px;
-  }
-  .lastSession svg,
   .batchBar button svg,
   .pagination .btn svg {
     display: none;
+  }
+  .previewActions {
+    gap: 7px;
+  }
+  .previewActions .btn {
+    flex: auto;
+    font-size: 14px;
+    padding-inline: 5px;
+    gap: 5px;
   }
   .packOpen {
     padding-inline: 12px;

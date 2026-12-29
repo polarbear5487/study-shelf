@@ -122,7 +122,9 @@ export function SearchDialog() {
               </h3>
               {group.map((x) => {
                 const body = x.content;
-                const at = body.toLowerCase().indexOf(query);
+                // Keep solutions searchable without leaking them in the result snippet.
+                const at =
+                  x.kind === "題目" ? -1 : body.toLowerCase().indexOf(query);
                 return (
                   <button
                     className="rowMain"

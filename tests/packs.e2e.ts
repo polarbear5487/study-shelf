@@ -73,6 +73,9 @@ test("章節可摺疊，搜尋與答錯篩選深入包中，單題練習更新�
 }) => {
   await p.goto("./#/subject/demo-0/quiz");
   const group = p.locator(".chapterTitle button[aria-expanded]").first();
+  const pack = card(p, "基礎概念測驗");
+  await expect(pack).toContainText("已答 2 題中答對 50%");
+  await expect(pack.locator("time")).toHaveText(/最近練習 .*\d\d:\d\d/);
   await group.click();
   await expect(p.locator(".packOpen")).toHaveCount(1);
   await group.click();
@@ -84,7 +87,19 @@ test("章節可摺疊，搜尋與答錯篩選深入包中，單題練習更新�
   await expect(p.locator(".entry")).toHaveCount(1);
   await p.locator(".entry .rowMain").click();
   await expect(p.getByRole("dialog")).toHaveCount(0);
-  await expect(p.locator(".questionPreview")).toContainText("正確答案");
+  const preview = p.locator(".questionPreview");
+  await expect(preview).toContainText("後序");
+  await expect(preview.locator(".solution")).toHaveCount(0);
+  await btn(p, "顯示答案").click();
+  await expect(preview).toContainText("正確答案");
+  await expect(preview).toContainText("中序走訪會得到遞增序列");
+  await btn(p, "隱藏答案").click();
+  await expect(preview.locator(".solution")).toHaveCount(0);
+  await btn(p, "顯示答案").click();
+  await p.locator(".entry .rowMain").click();
+  await p.locator(".entry .rowMain").click();
+  await expect(btn(p, "顯示答案")).toBeVisible();
+  await expect(preview.locator(".solution")).toHaveCount(0);
   await btn(p, "練習這題").click();
   await expect(p.locator(".prompt")).toContainText("二元搜尋樹");
   await btn(p, "關閉").click();
@@ -97,6 +112,84 @@ test("章節可摺疊，搜尋與答錯篩選深入包中，單題練習更新�
   await expect(p.locator(".summaryCell").last()).toContainText("0題");
   await btn(p, "清除篩選").click();
   await expect(p.locator(".entry")).toHaveCount(2);
+  await p.goto("./#/subject/demo-0/quiz");
+  await expect(pack).toContainText("已答 2 題中答對 100%");
+});
+
+test("匯入後依包名、章節、標籤、題目原文搜尋，預覽與重載不改寫資料", async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 320, height: 740 });
+  const url = "./#/subject/demo-0/quiz";
+  await p.goto(url);
+  await btn(p, "匯入測驗").click();
+  await p.getByLabel("包名稱").fill("期末模考 B 卷");
+  await p.getByLabel("章節", { exact: true }).selectOption("+");
+  await p.getByLabel("新章節名稱").fill("記憶體管理");
+  const prompt = "哪一種資料結構採用先進先出（FIFO）？";
+  await btn(p, "載入 5 題範例").click();
+  await btn(p, "預覽解析").click();
+  await btn(p, "確認匯入 5 題").click();
+  const pack = card(p, "期末模考 B 卷");
+  await expect(pack).toContainText("尚未練習");
+  await pack.locator("a").click();
+  await btn(p, "批次操作").click();
+  await p.locator(".entry input").first().check();
+  await btn(p, "加標籤").click();
+  await p.getByRole("dialog").getByLabel("標籤").fill("週考");
+  await btn(p, "加入標籤").click();
+  await expect(p.locator(".entry").first()).toContainText("#週考");
+  await p.goto(url);
+  await p.reload();
+  const before = await snapshot(p);
+  const search = p.getByLabel("區內搜尋");
+  for (const [query, result] of [
+    ["模考Ｂ", "包名符合"],
+    ["記憶體管理", "章節符合"],
+    ["#週考", "命中 1 題"],
+    ["資料結構", "命中 2 題"],
+    ["Q: 哪一種 資料結構採用先進先出(fifo)?", "命中 1 題"],
+    [prompt, "命中 1 題"],
+  ]) {
+    await search.fill(query);
+    await expect(pack.locator(".matches")).toHaveText(result);
+    await expect(p.locator(".packOpen")).toHaveCount(1);
+  }
+  await pack.locator("a").click();
+  await expect(p.locator(".entry")).toHaveCount(1);
+  await expect(p.locator(".rowText strong")).toHaveText(prompt);
+  await p.locator(".rowMain").click();
+  await expect(btn(p, "顯示答案")).toBeVisible();
+  await expect(p.locator(".questionPreview")).not.toContainText("正確答案");
+  await btn(p, "顯示答案").click();
+  await expect(p.locator(".questionPreview")).toContainText(
+    "佇列從尾端加入元素",
+  );
+  await p.reload();
+  await expect(search).toHaveValue(prompt);
+  await expect(p.locator(".entry")).toHaveCount(1);
+  expect(await snapshot(p)).toEqual(before);
+});
+
+test("內頁導覽跟隨科目與包的內容，只有批次操作提供勾選", async ({
+  page: p,
+}) => {
+  const active = p.locator('nav a[aria-current="page"]');
+  await p.goto("./#/subject/demo-0/notes");
+  await expect(active).toHaveText("所有筆記");
+  await p.locator(".packOpen").first().click();
+  await expect(active).toHaveText("所有筆記");
+  await p.goto("./#/subject/demo-0/quiz");
+  await expect(active).toHaveText("測驗題庫");
+  await btn(p, "全部題目").click();
+  await expect(p.locator(".entry input, .entry svg circle")).toHaveCount(0);
+  for (const state of ["答對", "答錯", "未作答"])
+    await expect(p.locator(".itemList")).toContainText(state);
+  await btn(p, "批次操作").click();
+  await expect(p.locator('.entry input[type="checkbox"]')).toHaveCount(12);
+  await btn(p, "測驗包").click();
+  await p.locator(".packOpen").first().click();
+  await expect(active).toHaveText("測驗題庫");
 });
 
 for (const type of ["quiz", "notes"])

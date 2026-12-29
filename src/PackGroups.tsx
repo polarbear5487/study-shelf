@@ -14,20 +14,24 @@ import {
   CalendarDays,
 } from "lucide-react";
 import { useApp, ago, displayDate, Empty } from "./core";
+import { groupKey, type GroupMatch } from "./librarySearch";
 import { PackActions } from "./PackActions";
-import {
-  compareDate,
-  compareScore,
-  type Item,
-  type Progress,
-  type SortBy,
-} from "./packs";
+import { compareDate, type Item, type Progress, type SortBy } from "./packs";
 import type { Chapter, Pack, Subject } from "./model";
+
+const practiceTime = new Intl.DateTimeFormat("zh-TW", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 
 interface Listing {
   pack?: Pack;
   items: Item[];
-  hits: number;
+  match?: GroupMatch;
   score: Progress;
 }
 interface Group {
@@ -66,7 +70,8 @@ function ChapterGroup({
   const sorted = listings.slice().sort((a, b) => {
     if (!a.pack || !b.pack) return a.pack ? -1 : 1;
     return (
-      (sort === "lowest" && compareScore(a.score, b.score)) ||
+      (sort === "lowest" &&
+        (a.score.latestRatio ?? 2) - (b.score.latestRatio ?? 2)) ||
       compareDate(a.pack, b.pack, sort)
     );
   });
@@ -86,7 +91,7 @@ function ChapterGroup({
           <span>
             {packs} 包 · {all.length}
             {unit}
-            {quiz && " · 正確率 " + stats.rate}
+            {quiz && " · 正確率 " + stats.latestRate}
           </span>
         </button>
         {!archived &&
@@ -124,7 +129,7 @@ function ChapterGroup({
       </div>
       {!closed && (
         <>
-          {sorted.slice(0, limit).map(({ pack, items, score, hits }) => {
+          {sorted.slice(0, limit).map(({ pack, items, score, match }) => {
             const href = pack
               ? "#/pack/" + pack.id + query
               : "#/subject/" +
@@ -170,9 +175,11 @@ function ChapterGroup({
                       )}
                     </div>
                     {pack?.description && <p>{pack.description}</p>}
-                    {query && (
+                    {match && (
                       <div className="matches">
-                        {hits} {quiz ? "題" : "篇"}符合篩選
+                        {match.reason}
+                        {match.reason && match.hits > 0 && " · "}
+                        {match.hits > 0 && "命中 " + match.hits + unit}
                       </div>
                     )}
                   </div>
@@ -182,8 +189,15 @@ function ChapterGroup({
                       <small>{unit}</small>
                     </strong>
                     {quiz && (
-                      <span>
-                        正確率 <b>{score.rate}</b>
+                      <span title="每題只採計最近一次作答">
+                        {score.answered ? (
+                          <>
+                            已答 {score.answered} 題中答對{" "}
+                            <b>{score.latestRate}</b>
+                          </>
+                        ) : (
+                          "已答 0 題"
+                        )}
                       </span>
                     )}
                   </div>
@@ -196,11 +210,22 @@ function ChapterGroup({
                     }
                   >
                     <Clock3 />
-                    {score.last
-                      ? (quiz ? "上次練習 " : "上次更新 ") + ago(score.last)
-                      : quiz
-                        ? "尚未練習"
-                        : "尚無筆記"}
+                    {score.last ? (
+                      <time dateTime={new Date(score.last).toISOString()}>
+                        {quiz ? (
+                          <>
+                            最近練習{" "}
+                            <span>{practiceTime.format(score.last)}</span>
+                          </>
+                        ) : (
+                          "上次更新 " + ago(score.last)
+                        )}
+                      </time>
+                    ) : quiz ? (
+                      "尚未練習"
+                    ) : (
+                      "尚無筆記"
+                    )}
                   </div>
                   <ChevronRight />
                 </a>
@@ -224,7 +249,7 @@ export function PackGroups({
   subjectId,
   items,
   packs,
-  visible,
+  matches,
   quiz,
   sort,
   archived,
@@ -234,7 +259,7 @@ export function PackGroups({
   subjectId: string;
   items: Item[];
   packs: Pack[];
-  visible: Item[];
+  matches?: Map<string, GroupMatch>;
   quiz: boolean;
   sort: SortBy;
   archived: boolean;
@@ -245,43 +270,18 @@ export function PackGroups({
   const subjectMap = new Map(d.subjects.map((s) => [s.id, s]));
   const chapterMap = new Map(d.chapters.map((c) => [c.id, c]));
   const groups = new Map<string, Group>();
-  const filter = new URLSearchParams(query);
-  const picked = new Set(visible.map((x) => x.id));
   const buckets = new Map<string, Item[]>();
-  function bucket(
-    row: { subjectId: string; chapterId: string | null },
-    packId: string | null,
-  ) {
-    const key = packId ?? ":" + row.subjectId + ":" + (row.chapterId ?? "");
-    if (!buckets.has(key)) buckets.set(key, []);
-    return buckets.get(key)!;
-  }
   const loose = new Set<Item[]>();
   for (const item of items) {
-    const list = bucket(item, item.packId);
+    const key = groupKey(item);
+    const list = buckets.get(key) ?? [];
     list.push(item);
+    buckets.set(key, list);
     if (!item.packId) loose.add(list);
   }
   function add(rows: Item[], pack?: Pack) {
-    const hits = query
-      ? rows.filter((r) => picked.has(r.id)).length
-      : rows.length;
-    if (query && !hits) {
-      const emptyMatch =
-        pack &&
-        !rows.length &&
-        !filter.has("status") &&
-        [
-          pack.name,
-          pack.description,
-          pack.source,
-          chapterMap.get(pack.chapterId ?? "")?.name,
-        ]
-          .join(" ")
-          .toLocaleLowerCase()
-          .includes(filter.get("q") || "");
-      if (!emptyMatch) return;
-    }
+    const match = matches?.get(groupKey(pack ?? rows[0]));
+    if (matches && !match) return;
     const { subjectId: sid, chapterId } = pack ?? rows[0];
     const id = sid + ":" + (chapterId ?? "");
     if (!groups.has(id))
@@ -292,9 +292,9 @@ export function PackGroups({
       });
     groups
       .get(id)!
-      .listings.push({ pack, items: rows, score: summarize(rows), hits });
+      .listings.push({ pack, items: rows, score: summarize(rows), match });
   }
-  for (const pack of packs) add(bucket(pack, pack.id), pack);
+  for (const pack of packs) add(buckets.get(pack.id) ?? [], pack);
   if (!archived) for (const rows of loose) add(rows);
   const ordered = [...groups.entries()].sort(
     ([, a], [, b]) =>

@@ -7,12 +7,24 @@ import {
 } from "./model";
 import { grade } from "./quiz";
 
-export type Scope = "pack" | "chapter" | "subject" | "wrong" | "unanswered";
+export type Scope =
+  "pack" | "chapter" | "subject" | "wrong" | "unanswered" | "review";
 export interface QuizOptions {
   scope?: Scope;
   subjectId?: string;
   chapterId?: string | null;
   packId?: string;
+}
+
+export function setupScopes({
+  packId,
+  chapterId,
+  scope,
+}: QuizOptions): Scope[] {
+  const available: Scope[] = [];
+  if (packId) available.push("pack");
+  if (scope === "chapter" || (packId && chapterId)) available.push("chapter");
+  return [...available, "subject", "wrong", "unanswered", "review"];
 }
 
 export function latestAttempts(history: AnswerHistory[]) {
@@ -32,7 +44,8 @@ export function questionPool(
   { subjectId, chapterId, packId, scope = "subject" }: QuizOptions,
 ) {
   const archived = new Set(d.packs.filter((p) => p.archived).map((p) => p.id));
-  const byStatus = scope === "wrong" || scope === "unanswered";
+  const byStatus =
+    scope === "wrong" || scope === "unanswered" || scope === "review";
   const attempts = byStatus ? latestAttempts(d.answerHistory) : null;
   return d.questions
     .filter((q) => {
@@ -43,15 +56,22 @@ export function questionPool(
       if (scope === "chapter" && q.chapterId !== chapterId) return false;
       if (attempts) {
         const attempt = attempts.get(q.id);
-        return scope === "wrong" ? attempt?.isCorrect === false : !attempt;
+        return scope === "unanswered" ? !attempt : attempt?.isCorrect === false;
       }
       return true;
     })
-    .sort(
-      (a, b) =>
+    .sort((a, b) => {
+      if (scope === "review" && attempts) {
+        const ageOrder =
+          Date.parse(attempts.get(a.id)!.answeredAt) -
+          Date.parse(attempts.get(b.id)!.answeredAt);
+        if (ageOrder) return ageOrder;
+      }
+      return (
         Date.parse(b.createdAt) - Date.parse(a.createdAt) ||
-        a.id.localeCompare(b.id),
-    );
+        a.id.localeCompare(b.id)
+      );
+    });
 }
 
 export function pickQuestions(

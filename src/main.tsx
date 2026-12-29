@@ -57,11 +57,14 @@ function App({ initial, repo }: { initial: Snapshot; repo: Repository }) {
   const subject = d.subjects.find((s) => s.id === (pack?.subjectId ?? id)),
     note = d.notes.find((n) => n.id === id),
     exam = d.examRecords.find((e) => e.id === id);
+  const quiz = pack ? pack.type === "quiz" : section === "quiz";
   const active =
-    page === "note"
-      ? "notes"
-      : page === "subject" || page === "pack"
-        ? ""
+    page === "subject" || pack
+      ? quiz
+        ? "quiz"
+        : "notes"
+      : page === "note"
+        ? "notes"
         : page;
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
@@ -149,7 +152,7 @@ function App({ initial, repo }: { initial: Snapshot; repo: Repository }) {
         subject={subject}
         pack={pack}
         query={query}
-        quiz={pack ? pack.type === "quiz" : section === "quiz"}
+        quiz={quiz}
       />
     );
   else if (page === "note" && note) view = <NoteView note={note} />;

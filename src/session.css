@@ -49,7 +49,9 @@
   border-color: var(--orange);
 }
 .quizScopes {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
 }
 .quizLength {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -143,12 +145,14 @@
     gap: 7px;
   }
   .quizScopes {
+    grid-auto-flow: row;
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
   .quizScopes .btn {
     grid-column: span 2;
   }
-  .quizScopes .btn:nth-child(n + 4) {
+  .quizScopes[data-count="4"] .btn,
+  .quizScopes[data-count="5"] .btn:nth-child(n + 4) {
     grid-column: span 3;
   }
   .quizChoices .btn {

@@ -22,19 +22,21 @@ import {
   pickQuestions,
   questionPool,
   recordAnswer,
+  setupScopes,
   type QuizOptions,
   type Scope,
 } from "./session";
 import Markdown from "./Markdown";
 import "./session.css";
 
-const scopes = [
-  ["pack", "這個包"],
-  ["chapter", "整個章節"],
-  ["subject", "全科"],
-  ["wrong", "只練錯題"],
-  ["unanswered", "只練未作答"],
-] as const;
+const scopeLabels: Record<Scope, string> = {
+  pack: "這個包",
+  chapter: "整個章節",
+  subject: "整個科目",
+  wrong: "只練答錯",
+  unanswered: "只練未作答",
+  review: "待複習",
+};
 
 type Mode = "practice" | "exam";
 
@@ -45,15 +47,14 @@ export function QuizSetup({
   scope: initialScope,
 }: QuizOptions) {
   const { d, open } = useApp();
-  const initialPack = d.packs.find((p) => p.id === packId);
+  const initialPack = d.packs.find((p) => p.id === packId && p.type === "quiz");
   const [sid, setSid] = useState(subjectId || initialPack?.subjectId || "");
   const [pid, setPid] = useState(packId);
   const [cid, setCid] = useState(
     chapterId !== undefined ? chapterId : initialPack?.chapterId,
   );
-  const [scope, setScope] = useState<Scope>(
-    initialScope ??
-      (packId ? "pack" : chapterId !== undefined ? "chapter" : "subject"),
+  const [selectedScope, setScope] = useState<Scope>(
+    initialScope ?? (initialPack ? "pack" : "subject"),
   );
   const [count, setCount] = useState<"全部" | "10 題" | "20 題" | "自訂">(
     "全部",
@@ -74,10 +75,24 @@ export function QuizSetup({
         (!p.archived || p.id === packId),
     )
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-  const byStatus = scope === "wrong" || scope === "unanswered";
+  // Available scopes follow the entry point, never the first pack in a list.
+  const contextPack = initialPack?.subjectId === sid ? initialPack : undefined;
+  const scopes = setupScopes({
+    packId: contextPack?.id,
+    chapterId: contextPack?.chapterId,
+    scope: sid === subjectId ? initialScope : undefined,
+  });
+  const scope = scopes.includes(selectedScope) ? selectedScope : "subject";
+  const byStatus =
+    scope === "wrong" || scope === "unanswered" || scope === "review";
   const targetPack =
-    scope === "pack" ? pid || packs[0]?.id : byStatus ? pid : undefined;
-  const targetChapter = cid === undefined ? (chapters[0]?.id ?? null) : cid;
+    scope === "pack"
+      ? (pid ?? contextPack?.id)
+      : byStatus && contextPack
+        ? pid
+        : undefined;
+  const targetChapter =
+    cid === undefined ? (chapterId ?? contextPack?.chapterId ?? null) : cid;
   const pool = useMemo(
     () =>
       questionPool(d, {
@@ -131,28 +146,23 @@ export function QuizSetup({
       <div className="quizSetup">
         <fieldset>
           <legend>測驗範圍</legend>
-          <div className="quizChoices quizScopes">
-            {scopes.map(([value, label]) => (
+          <div className="quizChoices quizScopes" data-count={scopes.length}>
+            {scopes.map((value) => (
               <button
                 className="btn"
                 key={value}
                 aria-pressed={scope === value}
-                disabled={value === "pack" && !packs.length}
                 onClick={() => {
                   setScope(value);
                   if (value === "pack") {
-                    const pack =
-                      packs.find((p) => p.id === pid) ??
-                      packs.find((p) => p.id === packId) ??
-                      packs.find((p) => p.chapterId === cid) ??
-                      packs[0];
+                    const pack = packs.find((p) => p.id === pid) ?? contextPack;
                     setPid(pack?.id);
                     setCid(pack?.chapterId);
                   } else if (value === "subject" || value === "chapter")
                     setPid(undefined);
                 }}
               >
-                {label}
+                {scopeLabels[value]}
               </button>
             ))}
           </div>
@@ -189,7 +199,7 @@ export function QuizSetup({
                 <option value="">未指定章節</option>
               </select>
             )}
-            {(scope === "pack" || byStatus) && (
+            {(scope === "pack" || (byStatus && contextPack)) && (
               <select
                 aria-label="測驗包"
                 value={targetPack ?? ""}
@@ -210,13 +220,20 @@ export function QuizSetup({
               </select>
             )}
           </div>
+          {scope === "review" && size > 0 && (
+            <p className="hint">
+              複習最近一次答錯的題目。選擇「依序」會優先練習最久沒作答的題目。
+            </p>
+          )}
           {!size && (
             <p className="hint" role="status">
-              {scope === "wrong"
-                ? "目前沒有答錯的題目。"
-                : scope === "unanswered"
-                  ? "目前沒有未作答的題目。"
-                  : "這個範圍還沒有題目，請選擇其他範圍。"}
+              {scope === "review"
+                ? "目前沒有待複習的題目。"
+                : scope === "wrong"
+                  ? "目前沒有答錯的題目。"
+                  : scope === "unanswered"
+                    ? "目前沒有未作答的題目。"
+                    : "這個範圍還沒有題目，請選擇其他範圍。"}
             </p>
           )}
         </fieldset>

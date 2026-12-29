@@ -7,6 +7,7 @@ import {
   pickQuestions,
   questionPool,
   recordAnswer,
+  setupScopes,
 } from "../src/session";
 
 function fixture() {
@@ -65,7 +66,22 @@ function fixture() {
 describe("測驗範圍", () => {
   const d = fixture();
   const subjectId = "subject";
-  it("整章或全科排除封存與其他科目，未分包題目保留", () => {
+  it("依入口限制範圍，科目與全域不預先選包或章節", () => {
+    const primary = ["subject", "wrong", "unanswered", "review"];
+    expect(setupScopes({})).toEqual(primary);
+    expect(setupScopes({ subjectId })).toEqual(primary);
+    expect(
+      setupScopes({ subjectId, scope: "chapter", chapterId: "chapter1" }),
+    ).toEqual(["chapter", ...primary]);
+    expect(setupScopes({ subjectId, packId: "a", chapterId: null })).toEqual([
+      "pack",
+      ...primary,
+    ]);
+    expect(
+      setupScopes({ subjectId, packId: "a", chapterId: "chapter1" }),
+    ).toEqual(["pack", "chapter", ...primary]);
+  });
+  it("整章或整個科目排除封存與其他科目，未分包題目保留", () => {
     expect(questionPool(d, { subjectId, scope: "subject" })).toHaveLength(7);
     expect(
       questionPool(d, {
@@ -102,6 +118,33 @@ describe("測驗範圍", () => {
     expect(
       questionPool(d, { subjectId, scope: "unanswered" }).map((q) => q.id),
     ).toEqual(["b2", "c1", "c2", "unassigned"]);
+  });
+  it("待複習依最近一次作答篩選錯題，優先練習最久未作答者", () => {
+    const library = fixture();
+    library.answerHistory.push({
+      ...recordAnswer(
+        library.questions.find((q) => q.id === "a1")!,
+        "B",
+        "new",
+      ),
+      answeredAt: "2026-01-03T01:00:00Z",
+    });
+    expect(
+      questionPool(library, { subjectId, scope: "wrong" }).map((q) => q.id),
+    ).toEqual(["a1", "b1"]);
+    expect(
+      questionPool(library, { subjectId, scope: "review" }).map((q) => q.id),
+    ).toEqual(["b1", "a1"]);
+    expect(
+      questionPool(library, { subjectId, scope: "review", packId: "a" }).map(
+        (q) => q.id,
+      ),
+    ).toEqual(["a1"]);
+    expect(
+      questionPool(library, { subjectId, scope: "review", packId: "d" }).map(
+        (q) => q.id,
+      ),
+    ).toEqual(["d2"]);
   });
   it("依序保留匯入順序，隨機抽樣不重複也不改寫題庫", () => {
     const pool = questionPool(d, { scope: "subject" });

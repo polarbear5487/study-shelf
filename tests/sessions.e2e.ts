@@ -37,6 +37,34 @@ async function openSetup(page: Page, chapter: string) {
   await expect(choice(page, "這個包")).toHaveAttribute("aria-pressed", "true");
 }
 
+test("科目與全域不顯示包和章節範圍，待複習與科目錯題一致", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const scopes = page.locator(".quizScopes button");
+  const expected = ["整個科目", "只練答錯", "只練未作答", "待複習"];
+  await page.goto("./#/quiz");
+  await click(page, "開始測驗");
+  await expect(scopes).toHaveText(expected);
+  await choice(page, "取消").click();
+  await page.goto("./#/subject/demo-0/quiz");
+  await click(page, "開始測驗");
+  await expect(scopes).toHaveText(expected);
+  await choice(page, "待複習").click();
+  await expect(page.locator(".sessionCount")).toHaveText("本次 1 題");
+  await expect(page.getByLabel("測驗包", { exact: true })).toHaveCount(0);
+  await choice(page, "開始作答").click();
+  await expect(page.locator(".prompt")).toContainText("二元搜尋樹");
+  await choice(page, "關閉").click();
+  await page
+    .getByRole("button", { name: "章節測驗", exact: true })
+    .first()
+    .click();
+  await expect(scopes).toHaveText(["整個章節", ...expected]);
+  await expect(choice(page, "整個章節")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
 test("測驗包可切換範圍，隨機抽取指定題數，逐題練習共用同一場次", async ({
   page,
 }) => {
@@ -44,11 +72,14 @@ test("測驗包可切換範圍，隨機抽取指定題數，逐題練習共用�
   await openSetup(page, "進階主題");
   const count = page.locator(".sessionCount");
   await expect(count).toHaveText("本次 10 題");
+  await choice(page, "待複習").click();
+  await expect(count).toHaveText("可選 0 題");
+  await expect(choice(page, "開始作答")).toBeDisabled();
   await click(page, "整個章節");
   await expect(page.getByLabel("測驗章節")).toHaveValue("demo-0-c1");
-  await click(page, "全科");
+  await click(page, "整個科目");
   await expect(count).toHaveText("本次 12 題");
-  await click(page, "只練錯題");
+  await click(page, "只練答錯");
   await expect(count).toHaveText("本次 1 題");
   await click(page, "只練未作答");
   await expect(count).toHaveText("本次 6 題");

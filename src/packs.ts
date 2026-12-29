@@ -25,6 +25,7 @@ export function attemptsFor(d: Library) {
   function summarize(items: Item[]) {
     let total = 0,
       correct = 0,
+      answered = 0,
       last = 0;
     const wrong: string[] = [];
     for (const item of items) {
@@ -34,15 +35,21 @@ export function attemptsFor(d: Library) {
       }
       const score = scores.get(item.id);
       if (!score) continue;
+      answered++;
       total += score.total;
       correct += score.correct;
       const a = latest.get(item.id)!;
       last = Math.max(last, Date.parse(a.answeredAt));
       if (!a.isCorrect) wrong.push(item.id);
     }
+    const latestRatio = answered ? (answered - wrong.length) / answered : null;
     const ratio = total ? correct / total : null;
     return {
       wrong,
+      answered,
+      latestRatio,
+      latestRate:
+        latestRatio === null ? "—" : Math.round(100 * latestRatio) + "%",
       total,
       correct,
       ratio,
@@ -67,22 +74,6 @@ export const compareDate = (
     (sort === "oldest" ? -1 : 1) || a.id.localeCompare(b.id);
 export const compareScore = (a: Progress, b: Progress) =>
   (a.ratio ?? 2) - (b.ratio ?? 2);
-export function contentText(item: Item) {
-  const text =
-    "question" in item
-      ? [
-          item.question,
-          types[item.type],
-          ...item.options,
-          item.answer,
-          item.explanation,
-        ]
-      : [item.title, item.content];
-  return [...text, ...item.tags]
-    .join(" ")
-    .replace(/data:image\/[^)\s]+/g, "")
-    .toLocaleLowerCase();
-}
 export function placeItems(
   items: Item[],
   target: {

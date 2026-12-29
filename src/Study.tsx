@@ -14,7 +14,8 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Circle,
+  Eye,
+  EyeOff,
   FileText,
   Folder,
   Layers,
@@ -29,7 +30,6 @@ import {
   Target,
   Trash2,
   X,
-  XCircle,
 } from "lucide-react";
 import { useApp, displayDate, ImportButton, Dialog, Empty } from "./core";
 import {
@@ -41,13 +41,13 @@ import {
   type Subject,
 } from "./model";
 import { Badge } from "./Dashboard";
+import { buildLibraryIndex, filterLibrary } from "./librarySearch";
 import { PackGroups } from "./PackGroups";
 import { BatchBar, PackActions } from "./PackActions";
 import {
   attemptsFor,
   compareDate,
   compareScore,
-  contentText,
   type Item,
   type Status,
   type SortBy,
@@ -84,6 +84,7 @@ export function ScrollTop() {
 
 function QuestionPreview({ q }: { q: Question }) {
   const { open } = useApp();
+  const [revealed, setRevealed] = useState(false);
   return (
     <div className="questionPreview">
       <div className="trail">
@@ -97,18 +98,33 @@ function QuestionPreview({ q }: { q: Question }) {
       {q.options.map((o, i) => (
         <Markdown key={i} text={keyOf(i) + ". " + o} />
       ))}
-      <div className="solution">
-        <Markdown text={"**正確答案**　" + answerText(q)} />
-        <h4>解析</h4>
-        <Markdown text={q.explanation || "未提供解析"} />
+      <div className="previewActions">
+        <button
+          className="btn"
+          aria-expanded={revealed}
+          onClick={() => setRevealed(!revealed)}
+        >
+          {revealed ? <EyeOff /> : <Eye />}
+          {revealed ? "隱藏答案" : "顯示答案"}
+        </button>
+        <button
+          className="btn primary"
+          onClick={() => {
+            setRevealed(false);
+            open({ kind: "practice", ids: [q.id] });
+          }}
+        >
+          <Play />
+          練習這題
+        </button>
       </div>
-      <button
-        className="btn primary"
-        onClick={() => open({ kind: "practice", ids: [q.id] })}
-      >
-        <Play />
-        練習這題
-      </button>
+      {revealed && (
+        <div className="solution">
+          <Markdown text={"**正確答案**　" + answerText(q)} />
+          <h4>解析</h4>
+          <Markdown text={q.explanation || "未提供解析"} />
+        </div>
+      )}
     </div>
   );
 }
@@ -117,7 +133,7 @@ export function QuestionDialog({ id }: { id: string }) {
   const q = d.questions.find((x) => x.id === id);
   return (
     <Dialog title="題目預覽" wide>
-      {q && <QuestionPreview q={q} />}
+      {q && <QuestionPreview key={id} q={q} />}
     </Dialog>
   );
 }
@@ -200,19 +216,15 @@ function ItemList({
       <div className="rows itemList">
         {rows.slice((current - 1) * size, current * size).map((item) => {
           const isQ = "question" in item;
-          const answer = attempts.latest.get(item.id);
-          const ok = answer?.isCorrect;
+          const ok = attempts.latest.get(item.id)?.isCorrect;
           const label = isQ ? item.question : item.title;
           const summary = attempts.summarize([item]);
           const meta = [
+            isQ && ok !== undefined && "正確率 " + summary.rate,
             global && subjects.get(item.subjectId),
             !pack && (packs.get(item.packId || "") || "未分包"),
             !pack && (chapters.get(item.chapterId || "") || "未指定章節"),
             isQ ? types[item.type] : displayDate(item.updatedAt),
-            isQ &&
-              (ok === undefined
-                ? "未作答"
-                : (ok ? "答對" : "答錯") + " · 正確率 " + summary.rate),
             ...item.tags.map((t) => "#" + t),
           ]
             .filter(Boolean)
@@ -240,21 +252,22 @@ function ItemList({
                         : go("note/" + item.id)
                   }
                 >
-                  {!selected &&
-                    (isQ ? (
-                      ok === undefined ? (
-                        <Circle />
-                      ) : ok ? (
-                        <CheckCircle2 className="green" />
-                      ) : (
-                        <XCircle className="red" />
-                      )
-                    ) : (
-                      <FileText />
-                    ))}
+                  {!selected && !isQ && <FileText />}
                   <div className="rowText">
                     <strong>{label}</strong>
-                    <small>{meta}</small>
+                    <small>
+                      {isQ && (
+                        <span
+                          className={
+                            ok === undefined ? "" : ok ? "green" : "red"
+                          }
+                        >
+                          {ok === undefined ? "未作答" : ok ? "答對" : "答錯"}
+                          {" · "}
+                        </span>
+                      )}
+                      {meta}
+                    </small>
                   </div>
                   {!selected && (isQ ? <ChevronDown /> : <ChevronRight />)}
                 </button>
@@ -382,7 +395,7 @@ export function LibraryView({
   );
   const [sort, setSort] = useState<SortBy>("latest");
   const [text, setText] = useState(params.get("q") || "");
-  const search = useDeferredValue(text.trim().toLocaleLowerCase());
+  const search = useDeferredValue(text.trim());
   const base = subject
     ? "subject/" + sid + (quiz ? "/quiz" : "/notes")
     : quiz
@@ -413,41 +426,30 @@ export function LibraryView({
   }, [pack, quiz, d.notes, d.questions, packs, sid, isArchive, loose]);
   const summary = useMemo(() => attempts.summarize(items), [items, attempts]);
   const indexing = !!search;
-  const index = useMemo(() => {
-    if (!indexing) return new Map<string, string>();
-    const chapters = new Map(d.chapters.map((c) => [c.id, c.name]));
-    const names = new Map(
-      packs.map((p) => [p.id, p.name + " " + p.description + " " + p.source]),
+  const index = useMemo(
+    () => (indexing ? buildLibraryIndex(items, packs, d.chapters) : undefined),
+    [items, d.chapters, packs, indexing],
+  );
+  const { rows: visible, groups } = useMemo(() => {
+    const result = filterLibrary(
+      items,
+      index?.(search),
+      status === "all"
+        ? undefined
+        : (item) => attempts.matchesStatus(item, status),
     );
-    return new Map(
-      items.map((item) => [
-        item.id,
-        [
-          names.get(item.packId || ""),
-          chapters.get(item.chapterId || ""),
-          contentText(item),
-        ]
-          .join(" ")
-          .toLocaleLowerCase(),
-      ]),
-    );
-  }, [items, d.chapters, packs, indexing]);
-  const visible = useMemo(() => {
-    const matching = items.filter(
-      (item) =>
-        attempts.matchesStatus(item, status) &&
-        (!search || index.get(item.id)?.includes(search)),
-    );
-    if (view !== "all") return matching;
+    if (view !== "all") return result;
+    const matching = result.rows;
     const scores =
       sort === "lowest"
         ? new Map(matching.map((item) => [item.id, attempts.summarize([item])]))
         : null;
-    return matching.sort(
+    matching.sort(
       (a, b) =>
         (scores && compareScore(scores.get(a.id)!, scores.get(b.id)!)) ||
         compareDate(a, b, sort),
     );
+    return result;
   }, [items, search, index, status, sort, attempts, view]);
   const filters = new URLSearchParams();
   if (status !== "all") filters.set("status", status);
@@ -614,7 +616,7 @@ export function LibraryView({
             <SummaryCell
               label="已作答"
               icon={<CheckCircle2 />}
-              value={items.filter((x) => attempts.latest.has(x.id)).length}
+              value={summary.answered}
               unit="題"
             />
           ) : (
@@ -634,8 +636,12 @@ export function LibraryView({
           <SummaryCell
             label="正確率"
             icon={<Target />}
-            value={summary.rate}
-            title={summary.correct + " / " + summary.total + " 次答對"}
+            value={pack ? summary.latestRate : summary.rate}
+            title={
+              pack
+                ? "依已作答的 " + summary.answered + " 題各自最後一次作答計算"
+                : summary.correct + " / " + summary.total + " 次答對"
+            }
           />
           <SummaryCell
             label="待複習"
@@ -659,7 +665,7 @@ export function LibraryView({
             aria-label="區內搜尋"
             placeholder={
               "搜尋" +
-              (pack ? "" : "包名、") +
+              (pack ? "" : "包名、章節、") +
               (quiz ? "題目" : "筆記") +
               "或標籤…"
             }
@@ -701,11 +707,19 @@ export function LibraryView({
       </div>
       {(queryLink || loose !== null) && (
         <div className="activeFilters">
-          <span>
+          <span aria-live="polite">
             {loose !== null &&
               (d.chapters.find((c) => c.id === loose)?.name ?? "未指定章節") +
                 " · 未分包 · "}
-            符合條件的{label}共 {visible.length} {quiz ? "題" : "篇"}
+            {view === "all" ? (
+              <>
+                符合條件的{label}共 {visible.length} {quiz ? "題" : "篇"}
+              </>
+            ) : (
+              <>
+                找到 {groups.size} 組{label}結果
+              </>
+            )}
           </span>
           <button
             onClick={() => {
@@ -733,7 +747,7 @@ export function LibraryView({
           subjectId={sid}
           quiz={quiz}
           items={items}
-          visible={visible}
+          matches={queryLink ? groups : undefined}
           packs={packs}
           archived={isArchive}
           sort={sort}

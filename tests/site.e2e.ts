@@ -119,6 +119,11 @@ for (const width of [390, 1366]) {
     await p.getByRole("dialog").getByRole("searchbox").fill("fifo");
     await p.locator(".results .rowMain").click();
     await expect(p.locator(".questionPreview")).toContainText("先進先出");
+    await expect(p.locator(".questionPreview .solution")).toHaveCount(0);
+    await button(p, "顯示答案").click();
+    await expect(p.locator(".questionPreview .solution")).toContainText(
+      "正確答案",
+    );
     await button(p, "關閉").click();
     const before = await backup(p);
     expect(before.data.answerHistory).toHaveLength(5);
