@@ -23,11 +23,13 @@ import { type Library } from "./model";
 import { AppContext, Confirm, Empty, type Modal } from "./core";
 import { Dashboard, SubjectEditor } from "./Dashboard";
 import { Editor } from "./Editor";
-import { Practice, NoteView, LibraryView } from "./Study";
-import { Backup, SearchDialog } from "./Utilities";
+import { Practice, QuizSetup } from "./QuizSession";
+import { NoteView, LibraryView, QuestionDialog, ScrollTop } from "./Study";
+import { Backup, MigrationBackup, SearchDialog } from "./Utilities";
 import Markdown from "./Markdown";
 import "@fontsource-variable/nunito";
 import "./style.css";
+import "./packs.css";
 
 const currentPath = () => location.hash.replace(/^#\/?/, "");
 const navigation = [
@@ -49,11 +51,18 @@ function App({ initial, repo }: { initial: Snapshot; repo: Repository }) {
     () => localStorage.getItem("study-theme") === "dark",
   );
   const d = snapshot.data;
-  const [page, id, section] = route.split("/");
-  const subject = d.subjects.find((s) => s.id === id),
+  const [path, query] = route.split("?");
+  const [page, id, section] = path.split("/");
+  const pack = page === "pack" ? d.packs.find((p) => p.id === id) : undefined;
+  const subject = d.subjects.find((s) => s.id === (pack?.subjectId ?? id)),
     note = d.notes.find((n) => n.id === id),
     exam = d.examRecords.find((e) => e.id === id);
-  const active = page === "note" ? "notes" : page === "subject" ? "" : page;
+  const active =
+    page === "note"
+      ? "notes"
+      : page === "subject" || page === "pack"
+        ? ""
+        : page;
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     localStorage.setItem("study-theme", dark ? "dark" : "light");
@@ -70,7 +79,8 @@ function App({ initial, repo }: { initial: Snapshot; repo: Repository }) {
     const search = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        if (!modal) open({ kind: "search" });
+        if (!modal && !document.querySelector("dialog[open]"))
+          open({ kind: "search" });
       }
     };
     window.addEventListener("keydown", search);
@@ -125,13 +135,21 @@ function App({ initial, repo }: { initial: Snapshot; repo: Repository }) {
   );
   if (!page) view = <Dashboard />;
   else if (page === "notes" || page === "quiz")
-    view = <LibraryView key={route + navigationId} quiz={page === "quiz"} />;
-  else if (page === "subject" && subject)
+    view = (
+      <LibraryView
+        key={route + navigationId}
+        quiz={page === "quiz"}
+        query={query}
+      />
+    );
+  else if ((page === "subject" || pack) && subject)
     view = (
       <LibraryView
         key={route + navigationId}
         subject={subject}
-        quiz={section === "quiz"}
+        pack={pack}
+        query={query}
+        quiz={pack ? pack.type === "quiz" : section === "quiz"}
       />
     );
   else if (page === "note" && note) view = <NoteView note={note} />;
@@ -200,12 +218,15 @@ function App({ initial, repo }: { initial: Snapshot; repo: Repository }) {
         </div>
       </header>
       <main className="container">{view}</main>
+      <ScrollTop />
       {modal?.kind === "subject" && <SubjectEditor subject={modal.subject} />}
       {modal?.kind === "confirm" && <Confirm {...modal} />}
       {modal?.kind === "editor" && <Editor {...modal} />}
       {modal?.kind === "search" && <SearchDialog />}
-      {modal?.kind === "backup" && <Backup file={modal.file} />}
-      {modal?.kind === "practice" && <Practice ids={modal.ids} />}
+      {modal?.kind === "backup" && <Backup repo={repo} file={modal.file} />}
+      {modal?.kind === "practice" && <Practice {...modal} />}
+      {modal?.kind === "setup" && <QuizSetup {...modal} />}
+      {modal?.kind === "preview" && <QuestionDialog id={modal.id} />}
       {notice && (
         <div className="toast" role="status">
           <CircleCheck />
@@ -243,14 +264,27 @@ async function start(repo: Repository) {
     (await repo.load()) ?? (await repo.save(null, sampleLibrary()));
   root.render(<App repo={repo} initial={initial} />);
 }
-start(new IndexedRepository()).catch(() =>
+const repository = new IndexedRepository(() =>
+  root.render(
+    <div className="container empty">
+      <h2>正在升級學習資料</h2>
+      <p>請關閉其他仍開著 StudyShelf 的舊版分頁，系統會自動繼續備份與分包。</p>
+    </div>,
+  ),
+);
+start(repository).catch((err: unknown) => {
+  console.error(err);
   root.render(
     <div className="container empty">
       <h2>無法開啟本機資料庫</h2>
-      <p>請允許瀏覽器使用 IndexedDB 並確認儲存空間足夠。</p>
+      <p>
+        請勿清除瀏覽資料。請確認瀏覽器允許 IndexedDB
+        且儲存空間足夠，再重新整理。
+      </p>
+      <MigrationBackup repo={repository} />
       <button className="btn" onClick={() => location.reload()}>
         再試一次
       </button>
     </div>,
-  ),
-);
+  );
+});

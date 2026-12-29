@@ -16,18 +16,23 @@ import {
 } from "lucide-react";
 import type { Library, Subject, Note } from "./model";
 
+import type { QuizOptions } from "./session";
+
 export type Modal =
   | { kind: "subject"; subject?: Subject }
   | {
       kind: "editor";
       subjectId?: string;
-      chapterId?: string;
+      chapterId?: string | null;
+      packId?: string;
       note?: Note;
       mode: "write" | "notes" | "quiz";
     }
   | { kind: "backup"; file?: File }
   | { kind: "search" }
-  | { kind: "practice"; ids: string[] }
+  | ({ kind: "setup" } & QuizOptions)
+  | { kind: "practice"; ids: string[]; mode?: "practice" | "exam" }
+  | { kind: "preview"; id: string }
   | { kind: "confirm"; title: string; detail: string; action: () => void };
 
 interface Context {
@@ -180,7 +185,7 @@ export function ImportButton({
   mode = "notes",
 }: {
   subjectId?: string;
-  chapterId?: string;
+  chapterId?: string | null;
   mode?: "notes" | "quiz";
 }) {
   const { open } = useApp();

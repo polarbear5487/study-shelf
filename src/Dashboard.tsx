@@ -37,6 +37,7 @@ import {
   useMenu,
 } from "./core";
 import { now, uid, removeSubjects, type Subject, type Library } from "./model";
+import { latestAttempts } from "./session";
 import { colors, removableSamples } from "./samples";
 
 const icons = {
@@ -76,7 +77,14 @@ function buildStats(d: Library) {
   const stats = new Map(
     d.subjects.map((s) => [
       s.id,
-      { notes: 0, questions: 0, attempts: 0, correct: 0, last: 0 },
+      {
+        notes: 0,
+        questions: 0,
+        attempts: 0,
+        correct: 0,
+        last: 0,
+        wrong: [] as string[],
+      },
     ]),
   );
   const subjectFor = new Map(d.questions.map((q) => [q.id, q.subjectId]));
@@ -85,9 +93,16 @@ function buildStats(d: Library) {
     row.notes++;
     row.last = Math.max(Date.parse(n.updatedAt), row.last);
   }
+  const last = latestAttempts(d.answerHistory);
+  const archived = new Set(d.packs.filter((p) => p.archived).map((p) => p.id));
   for (const q of d.questions) {
     const row = stats.get(q.subjectId)!;
     row.questions++;
+    if (
+      last.get(q.id)?.isCorrect === false &&
+      !(q.packId && archived.has(q.packId))
+    )
+      row.wrong.push(q.id);
     row.last = Math.max(row.last, Date.parse(q.createdAt));
   }
   for (const a of d.answerHistory) {
@@ -240,10 +255,20 @@ export function Dashboard() {
                 )}
                 <div className="stats">
                   <div>
-                    <b>{row.notes}</b>筆記
+                    <a
+                      className="statLink"
+                      href={"#/subject/" + s.id + "/notes"}
+                    >
+                      <b>{row.notes}</b>筆記
+                    </a>
                   </div>
                   <div>
-                    <b>{row.questions}</b>測驗題
+                    <a
+                      className="statLink"
+                      href={"#/subject/" + s.id + "/quiz"}
+                    >
+                      <b>{row.questions}</b>測驗題
+                    </a>
                   </div>
                   <div title={row.correct + " / " + row.attempts + " 次答對"}>
                     <b>{accuracy}</b>正確率
@@ -253,7 +278,18 @@ export function Dashboard() {
                   <Clock3 />
                   {row.last ? "上次學習 · " : ""}
                   {ago(row.last)}
-                  <ArrowRight />
+                  {row.wrong.length ? (
+                    <button
+                      className="dashReview"
+                      aria-label={s.name + "待複習 " + row.wrong.length + " 題"}
+                      onClick={() => open({ kind: "practice", ids: row.wrong })}
+                    >
+                      待複習 {row.wrong.length}
+                      <ArrowRight />
+                    </button>
+                  ) : (
+                    <ArrowRight />
+                  )}
                 </div>
               </article>
             );
@@ -310,6 +346,7 @@ export function SubjectEditor({ subject }: { subject?: Subject }) {
   const save = () => {
     if (!name.trim() || duplicate || busy) return;
     const item: Subject = {
+      ownerId: "local",
       id: subject?.id || uid(),
       createdAt: subject?.createdAt || now(),
       name: name.trim(),

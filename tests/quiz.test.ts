@@ -30,6 +30,8 @@ test("JSON accepts a complete empty library and rejects orphan records", () => {
   data.answerHistory.push({
     id: "id",
     questionId: "missing",
+    ownerId: "local",
+    sessionId: null,
     userAnswer: "A",
     answeredAt: new Date().toISOString(),
     isCorrect: false,

@@ -1,4 +1,9 @@
-import { emptyLibrary, type Library, type Subject } from "./model";
+import {
+  migrateLegacy,
+  type LegacyLibrary,
+  type Library,
+  type Subject,
+} from "./model";
 
 export const colors = [
   "#8772d5",
@@ -341,8 +346,16 @@ const extra: [string, string, string][][] = [
 ];
 const ago = (hours: number) =>
   new Date(Date.now() - hours * 3600000).toISOString();
-export function sampleLibrary(): Library {
-  const d = emptyLibrary();
+export function legacySampleLibrary(): LegacyLibrary {
+  const d: LegacyLibrary = {
+    subjects: [],
+    chapters: [],
+    notes: [],
+    questions: [],
+    answerHistory: [],
+    examRecords: [],
+    inboxItems: [],
+  };
   courses.forEach(([name, icon, category, hours, lessons], i) => {
     const subjectId = "demo-" + i;
     d.subjects.push({
@@ -417,33 +430,62 @@ export function sampleLibrary(): Library {
   });
   return d;
 }
-// A sample subject with newly added or edited material is kept intact.
-export function removableSamples(d: Library) {
-  return d.subjects
-    .filter((s) => {
-      if (!s.id.startsWith("demo-")) return false;
-      const course = courses.find((_, i) => s.id === "demo-" + i);
-      if (
-        !course ||
-        course[0] !== s.name ||
-        course[1] !== s.icon ||
-        course[2] !== s.category ||
-        s.color !== colors[courses.indexOf(course)]
-      )
-        return false;
-      const belongs = (x: { subjectId: string }) => x.subjectId === s.id;
+
+export function sampleLibrary(): Library {
+  return migrateLegacy(legacySampleLibrary());
+}
+
+// Only remove subjects containing original sample material. A renamed,
+// archived or moved pack, new tag, or imported row protects that subject.
+const baseline = sampleLibrary();
+const originals = {
+  chapters: new Map(baseline.chapters.map((x) => [x.id, x])),
+  packs: new Map(baseline.packs.map((x) => [x.id, x])),
+  questions: new Map(baseline.questions.map((x) => [x.id, x])),
+  notes: new Map(baseline.notes.map((x) => [x.id, x])),
+};
+function sameContent<T extends object>(actual: T, expected: T | undefined) {
+  return (
+    !!expected &&
+    Object.keys(expected).every((k) => {
+      if (k === "createdAt" || k === "updatedAt") return true;
+      const a = actual[k as keyof T],
+        b = expected[k as keyof T];
       return (
-        !d.notes.some(
-          (n) =>
-            belongs(n) &&
-            (!n.id.startsWith("demo-") || n.updatedAt !== n.createdAt),
-        ) &&
-        ![...d.chapters, ...d.questions].some(
-          (x) => belongs(x) && !x.id.startsWith("demo-"),
-        ) &&
-        !d.examRecords.some(belongs) &&
-        !d.inboxItems.some(belongs)
+        a === b ||
+        (Array.isArray(a) &&
+          Array.isArray(b) &&
+          a.length === b.length &&
+          a.every((item, i) => item === b[i]))
       );
     })
+  );
+}
+export function removableSamples(d: Library) {
+  const protectedIds = new Set(
+    [...d.examRecords, ...d.inboxItems].map((x) => x.subjectId),
+  );
+  for (const n of d.notes)
+    if (n.updatedAt !== n.createdAt) protectedIds.add(n.subjectId);
+  for (const table of ["chapters", "packs", "notes", "questions"] as const) {
+    for (const item of d[table]) {
+      if (
+        !item.subjectId.startsWith("demo-") ||
+        protectedIds.has(item.subjectId)
+      )
+        continue;
+      if (!sameContent(item, originals[table].get(item.id)))
+        protectedIds.add(item.subjectId);
+    }
+  }
+  return d.subjects
+    .filter(
+      (s) =>
+        !protectedIds.has(s.id) &&
+        sameContent(
+          s,
+          baseline.subjects.find((x) => x.id === s.id),
+        ),
+    )
     .map((s) => s.id);
 }

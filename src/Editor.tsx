@@ -14,13 +14,45 @@ import {
   ArrowLeft,
   Check,
   BookOpen,
+  Layers3,
+  ChevronLeft,
+  ChevronRight,
   Play,
 } from "lucide-react";
 import { example, parseQuiz, answerText } from "./quiz";
-import { now, uid, types, type Note, type Question } from "./model";
+import {
+  makePack,
+  now,
+  uid,
+  types,
+  type Note,
+  type Pack,
+  type Question,
+} from "./model";
 import { useApp, Dialog, type Modal } from "./core";
 import { ImageDraft } from "./images";
 import Markdown from "./Markdown";
+import "./editor.css";
+
+const previewSize = 10;
+
+function localDate() {
+  const date = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return [
+    date.getFullYear(),
+    pad(date.getMonth() + 1),
+    pad(date.getDate()),
+  ].join("-");
+}
+
+function suggestedName(base: string, existing: Pack[]) {
+  const names = new Set(existing.map((pack) => pack.name));
+  if (!names.has(base)) return base;
+  let i = 2;
+  while (names.has(base + "（" + i + "）")) i++;
+  return base + "（" + i + "）";
+}
 
 const autoTitle = (s: string) =>
   s.match(/^\s*#{1,6}\s+(.+)$/m)?.[1].trim() ||
@@ -44,23 +76,45 @@ export function Editor({
   mode,
   subjectId,
   chapterId,
+  packId,
   note,
 }: Extract<Modal, { kind: "editor" }>) {
   const { d, open, go, busy, change } = useApp();
   const [quiz, setQuiz] = useState(mode === "quiz");
   const importing = mode !== "write";
-  const [sid, setSid] = useState(note?.subjectId || subjectId || "");
+  const initialPack =
+    !importing && !note
+      ? d.packs.find(
+          (p) =>
+            p.id === packId &&
+            p.type === "note" &&
+            !p.archived &&
+            (!subjectId || p.subjectId === subjectId),
+        )
+      : undefined;
+  const [sid, setSid] = useState(
+    note?.subjectId || initialPack?.subjectId || subjectId || "",
+  );
   const subject = d.subjects.find((s) => s.id === sid);
   const chapters = d.chapters
     .filter((c) => c.subjectId === sid)
     .sort((a, b) => a.order - b.order);
-  const [cid, setCid] = useState(note?.chapterId || chapterId || "");
+  const [cid, setCid] = useState(
+    note ? note.chapterId : initialPack ? initialPack.chapterId : chapterId,
+  );
   const [name, setName] = useState("");
   const [newSubject, setNewSubject] = useState("");
   const [category, setCategory] = useState<"大學課程" | "研究所科目">(
     "大學課程",
   );
-  const [source, setSource] = useState<Question["source"]>("AI生成");
+  const [source, setSource] = useState<Pack["source"]>(
+    importing ? "AI生成" : "手動",
+  );
+  const [pid, setPid] = useState(note?.packId || initialPack?.id || "");
+  const [today] = useState(localDate);
+  const [packName, setPackName] = useState<string>();
+  const [description, setDescription] = useState("");
+  const [showDescription, setShowDescription] = useState(false);
   const [title, setTitle] = useState(note?.title || "");
   const [tags, setTags] = useState(note?.tags.join("、") || "");
   const [{ images, initial }] = useState(() => {
@@ -69,6 +123,7 @@ export function Editor({
   });
   const [raw, setRaw] = useState(initial);
   const [preview, setPreview] = useState(false);
+  const [offset, setOffset] = useState(0);
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -81,11 +136,51 @@ export function Editor({
         : { items: [], errors: [] },
     [preview, quiz, images, raw],
   );
-  const newChapter = cid === "+" || chapters.length === 0;
-  const selected = newChapter
-    ? undefined
-    : chapters.find((c) => c.id === cid) || chapters[0];
-  const chapterName = selected?.name || name.trim() || "未分類";
+  const pager = parsed.items.length > previewSize && (
+    <div className="editorPager">
+      <button
+        className="btn"
+        disabled={offset === 0}
+        onClick={() => setOffset(offset - previewSize)}
+      >
+        <ChevronLeft />
+        上一頁
+      </button>
+      <span aria-live="polite">
+        {offset + 1}–{Math.min(offset + previewSize, parsed.items.length)} /{" "}
+        {parsed.items.length}
+      </span>
+      <button
+        className="btn"
+        disabled={offset + previewSize >= parsed.items.length}
+        onClick={() => setOffset(offset + previewSize)}
+      >
+        下一頁
+        <ChevronRight />
+      </button>
+    </div>
+  );
+  const newChapter = cid === "+" || (!chapters.length && !!name.trim());
+  const selected =
+    cid === null || newChapter
+      ? undefined
+      : chapters.find((c) => c.id === cid) || chapters[0];
+  const chapterName = newChapter ? name.trim() : selected?.name || "未指定章節";
+  const type = quiz ? "quiz" : "note";
+  const packs = d.packs.filter((p) => p.subjectId === sid && p.type === type);
+  const availablePacks = packs.filter(
+    (p) =>
+      !newChapter &&
+      p.chapterId === (selected?.id ?? null) &&
+      (!p.archived || p.id === note?.packId),
+  );
+  const selectedPack = availablePacks.find((p) => p.id === pid);
+  const createPack = importing || pid === "+";
+  const defaultName = suggestedName(
+    today + (importing ? " 匯入的" : " 的") + (quiz ? "測驗" : "筆記"),
+    packs,
+  );
+  const effectiveName = packName?.trim() || defaultName;
   const valid =
     !!raw.trim() &&
     (!!subject || (sid === "+" && !!newSubject.trim())) &&
@@ -97,7 +192,14 @@ export function Editor({
   const dirty =
     raw !== initial ||
     title !== (note?.title || "") ||
-    tags !== (note?.tags.join("、") || "");
+    tags !== (note?.tags.join("、") || "") ||
+    (createPack && (!!description.trim() || effectiveName !== defaultName)) ||
+    !!name.trim() ||
+    !!newSubject.trim() ||
+    (!!note &&
+      (note.subjectId !== sid ||
+        note.chapterId !== cid ||
+        (note.packId ?? "") !== pid));
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -189,8 +291,16 @@ export function Editor({
       setError("同分類已有相同科目，請直接選取。");
       return false;
     }
+    if (newChapter && !chapterName) {
+      setError("請輸入新章節名稱，或選擇未指定章節。");
+      return false;
+    }
     if (newChapter && chapters.some((c) => c.name === chapterName)) {
       setError("已有相同章節，請直接選取。");
+      return false;
+    }
+    if (!createPack && pid && !selectedPack) {
+      setError("此筆記包不屬於所選章節，請重新選擇。");
       return false;
     }
     setError("");
@@ -200,15 +310,30 @@ export function Editor({
     if (!validate() || (importing && !preview) || parsed.errors.length) return;
     const time = now(),
       subjectId = subject?.id || uid(),
-      chapterId = selected?.id || uid(),
+      chapterId = newChapter ? uid() : (selected?.id ?? null),
       id = note?.id || uid();
+    const newPack = createPack
+      ? makePack({
+          subjectId,
+          chapterId,
+          name: effectiveName,
+          type,
+          source,
+          description: description.trim(),
+          createdAt: time,
+        })
+      : undefined;
+    const packId = newPack?.id ?? selectedPack?.id ?? null;
     const batch = uid();
-    const questions = parsed.items.map((q, i) => ({
+    const questions = parsed.items.map<Question>((q, i) => ({
       ...q,
       id: batch + "-" + String(i).padStart(7, "0"),
+      ownerId: "local",
       subjectId,
       chapterId,
-      source,
+      packId,
+      tags: [],
+      source: source === "手動" ? "自製" : source,
       createdAt: time,
     }));
     change(
@@ -216,28 +341,34 @@ export function Editor({
         if (!subject)
           data.subjects.push({
             id: subjectId,
+            ownerId: "local",
             name: newSubject.trim(),
             createdAt: time,
             category,
             icon: "book",
             color: "#8772d5",
           });
-        if (!selected)
+        if (newChapter && chapterId)
           data.chapters.push({
             id: chapterId,
+            ownerId: "local",
             name: chapterName,
-            order: chapters.length,
+            order: (chapters.at(-1)?.order ?? -1) + 1,
             subjectId,
           });
+        if (newPack) data.packs.push(newPack);
         if (quiz) data.questions.push(...questions);
         else {
           const item: Note = {
             id,
+            ownerId: "local",
             subjectId,
             chapterId,
+            packId,
             title: titleText,
             content: images.expand(raw),
-            tags: tagsOf(tags),
+            tags:
+              note && note.tags.join("、") === tags ? note.tags : tagsOf(tags),
             createdAt: note?.createdAt || time,
             updatedAt: time,
           };
@@ -252,8 +383,8 @@ export function Editor({
           : "已儲存筆記",
       () => {
         go(quiz ? "subject/" + subjectId + "/quiz" : "note/" + id);
-        if (practice)
-          open({ kind: "practice", ids: questions.map((q) => q.id) });
+        if (practice && packId)
+          open({ kind: "setup", subjectId, chapterId, packId, scope: "pack" });
       },
     );
   };
@@ -279,7 +410,10 @@ export function Editor({
               className={importing ? "btn primary" : "btn"}
               disabled={reading}
               onClick={() => {
-                if (validate()) setPreview(true);
+                if (validate()) {
+                  setOffset(0);
+                  setPreview(true);
+                }
               }}
             >
               <Eye />
@@ -316,7 +450,13 @@ export function Editor({
       }
     >
       {!preview ? (
-        <div className="fieldStack editor">
+        <div
+          className={
+            importing && !quiz
+              ? "fieldStack editor noteImport"
+              : "fieldStack editor"
+          }
+        >
           {importing && (
             <div className="editorMode">
               <div className="choices">
@@ -362,10 +502,12 @@ export function Editor({
             <label>
               科目
               <select
+                aria-label="科目"
                 value={sid}
                 onChange={(e) => {
                   setSid(e.target.value);
-                  setCid("");
+                  setCid(undefined);
+                  if (pid !== "+") setPid("");
                   setName("");
                 }}
               >
@@ -392,6 +534,7 @@ export function Editor({
                 <label>
                   分類
                   <select
+                    aria-label="分類"
                     value={category}
                     onChange={(e) =>
                       setCategory(e.target.value as typeof category)
@@ -407,9 +550,15 @@ export function Editor({
               <label>
                 章節
                 <select
-                  value={selected?.id || "+"}
-                  onChange={(e) => setCid(e.target.value)}
+                  aria-label="章節"
+                  value={newChapter ? "+" : (selected?.id ?? "")}
+                  onChange={(e) => {
+                    setCid(e.target.value || null);
+                    if (pid !== "+") setPid("");
+                    setName("");
+                  }}
                 >
+                  <option value="">未指定章節</option>
                   {chapters.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -419,32 +568,91 @@ export function Editor({
                 </select>
               </label>
             )}
-            {newChapter && (
+            {(newChapter || !chapters.length) && (
               <label>
                 新章節名稱
                 <input
-                  placeholder="未分類"
+                  placeholder={chapters.length ? "請輸入名稱" : "選填，可留白"}
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    if (pid !== "+" && e.target.value.trim()) setPid("");
+                    setName(e.target.value);
+                  }}
                 />
               </label>
             )}
-            {quiz && (
+            {!importing && (
               <label>
-                來源
+                筆記包
                 <select
-                  value={source}
-                  onChange={(e) =>
-                    setSource(e.target.value as Question["source"])
-                  }
+                  aria-label="筆記包"
+                  value={pid}
+                  onChange={(e) => setPid(e.target.value)}
                 >
-                  <option>AI生成</option>
-                  <option>自製</option>
-                  <option>考古題</option>
+                  <option value="">未分包</option>
+                  {availablePacks.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                      {p.archived ? "（已封存）" : ""}
+                    </option>
+                  ))}
+                  <option value="+">＋ 新增筆記包</option>
                 </select>
               </label>
             )}
           </div>
+          {createPack && (
+            <div className="editorPack">
+              <div>
+                <div className="packNameHeading">
+                  <label htmlFor="editorPackName">
+                    <Layers3 />
+                    包名稱
+                  </label>
+                  <button
+                    type="button"
+                    className="link"
+                    aria-expanded={showDescription}
+                    onClick={() => setShowDescription(!showDescription)}
+                  >
+                    {showDescription
+                      ? "收起說明"
+                      : description.trim()
+                        ? "編輯說明"
+                        : "＋ 說明"}
+                  </button>
+                </div>
+                <input
+                  id="editorPackName"
+                  placeholder={defaultName}
+                  value={packName ?? defaultName}
+                  onChange={(e) => setPackName(e.target.value)}
+                />
+              </div>
+              <label>
+                來源
+                <select
+                  aria-label="來源"
+                  value={source}
+                  onChange={(e) => setSource(e.target.value as Pack["source"])}
+                >
+                  <option>AI生成</option>
+                  <option>手動</option>
+                  <option>考古題</option>
+                </select>
+              </label>
+              {showDescription && (
+                <label className="editorPackDescription">
+                  包說明
+                  <input
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="選填，例如考試範圍或資料出處"
+                  />
+                </label>
+              )}
+            </div>
+          )}
           {!quiz && (
             <div className="fields">
               <label>
@@ -538,8 +746,24 @@ export function Editor({
           <div className="hint trail">
             <BookOpen />
             {subject?.name || newSubject} / {chapterName} /{" "}
-            {quiz ? "測驗預覽" : "筆記預覽"}
+            {createPack
+              ? quiz
+                ? "測驗預覽"
+                : "筆記預覽"
+              : selectedPack?.name || "未分包"}
           </div>
+          {createPack && (
+            <div className="editorPackSummary">
+              <Layers3 />
+              <div>
+                <span>
+                  將建立{quiz ? "測驗" : "筆記"}包 · {source}
+                </span>
+                <strong>{effectiveName}</strong>
+                {description.trim() && <p>{description.trim()}</p>}
+              </div>
+            </div>
+          )}
           {quiz ? (
             <>
               {parsed.errors.length ? (
@@ -554,10 +778,11 @@ export function Editor({
               ) : (
                 <h3>成功解析 {parsed.items.length} 道題目</h3>
               )}
-              {parsed.items.map((q, i) => (
-                <section className="parsed" key={i}>
+              {pager}
+              {parsed.items.slice(offset, offset + previewSize).map((q, i) => (
+                <section className="parsed" key={offset + i}>
                   <span className="pill">{types[q.type]}</span>{" "}
-                  {!parsed.errors.length && "第 " + (i + 1) + " 題"}
+                  {!parsed.errors.length && "第 " + (offset + i + 1) + " 題"}
                   <Markdown text={q.question} />
                   {q.options.map((o, j) => (
                     <Markdown
@@ -571,6 +796,7 @@ export function Editor({
                   </div>
                 </section>
               ))}
+              {pager}
             </>
           ) : (
             <>

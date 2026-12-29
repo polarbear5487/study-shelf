@@ -90,6 +90,7 @@ for (const width of [390, 1366]) {
     await expect(p.locator(".parsed")).toHaveCount(5);
     await noOverflow(p);
     await button(p, "匯入並作答").click();
+    await button(p, "開始作答").click();
     for (const [i, choices] of [[1], [2, 0], [0], [], [1]].entries()) {
       const options = p.locator(".option");
       if (!choices.length) await p.getByLabel("填空答案").fill("8");
@@ -105,17 +106,19 @@ for (const width of [390, 1366]) {
     await expect(p.locator(".summary")).toContainText("80%");
     await button(p, "完成").click();
     await p.reload();
+    await expect(p.locator(".packOpen")).toHaveCount(1);
+    await p.locator(".packOpen").click();
     await expect(p.locator(".row")).toHaveCount(5);
     await expect(p.locator(".row").first()).toContainText("FIFO");
     await button(p, "搜尋").click();
-    await p.getByRole("searchbox").fill("行列式非零");
+    await p.getByRole("dialog").getByRole("searchbox").fill("行列式非零");
     await expect(p.locator(".results h3")).toHaveText("工程數學");
     await p.locator(".results .rowMain").click();
     await expect(p.locator(".paper h1")).toHaveText("複習向量");
     await p.keyboard.press("Control+k");
-    await p.getByRole("searchbox").fill("fifo");
+    await p.getByRole("dialog").getByRole("searchbox").fill("fifo");
     await p.locator(".results .rowMain").click();
-    await expect(p.locator(".prompt")).toContainText("先進先出");
+    await expect(p.locator(".questionPreview")).toContainText("先進先出");
     await button(p, "關閉").click();
     const before = await backup(p);
     expect(before.data.answerHistory).toHaveLength(5);
@@ -212,10 +215,14 @@ test("檔案、圖片貼上與手機版面", async ({ page: p }) => {
   await button(p, "預覽解析").click();
   await expect(p.locator(".parsed")).toHaveCount(5);
   await button(p, "確認匯入 5 題").click();
-  await expect(p.locator(".row")).toHaveCount(13);
+  await expect(p.locator(".packOpen")).toHaveCount(3);
+  await button(p, "全部題目").click();
+  await expect(p.locator(".row")).toHaveCount(12);
+  await button(p, "下一頁").click();
+  await expect(p.locator(".row")).toHaveCount(1);
 });
 
-test("新增筆記後跨科目搜尋，匯入 JSON 保留全數七張資料表", async ({
+test("新增筆記後跨科目搜尋，匯入 JSON 保留全數八張資料表", async ({
   page: p,
 }) => {
   await p.goto("./");
@@ -227,12 +234,13 @@ test("新增筆記後跨科目搜尋，匯入 JSON 保留全數七張資料表",
   await button(p, "儲存筆記").click();
   await expect(p.locator(".paper")).toContainText("共用關鍵詞");
   await button(p, "搜尋").click();
-  await p.getByRole("searchbox").fill("堆疊與佇列");
+  await p.getByRole("dialog").getByRole("searchbox").fill("堆疊與佇列");
   await expect(p.locator(".results h3")).toHaveCount(2);
   await button(p, "關閉").click();
   const data = await backup(p);
   data.data.examRecords.push({
     id: "exam1",
+    ownerId: "local",
     subjectId: "demo-2",
     year: 2024,
     school: "大學",
@@ -242,6 +250,7 @@ test("新增筆記後跨科目搜尋，匯入 JSON 保留全數七張資料表",
   });
   data.data.inboxItems.push({
     id: "item1",
+    ownerId: "local",
     subjectId: "demo-0",
     rawContent: "待整理",
     createdAt: new Date().toISOString(),
@@ -266,5 +275,6 @@ test("新增筆記後跨科目搜尋，匯入 JSON 保留全數七張資料表",
   await button(p, "確認刪除").click();
   await expect(p.locator(".card")).toHaveCount(2);
   await p.getByText("作業系統", { exact: true }).click();
+  await button(p, "全部筆記").click();
   await expect(p.locator(".rows")).toContainText("共用關鍵詞");
 });

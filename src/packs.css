@@ -1,0 +1,936 @@
+/* Subject overview shortcuts */
+.statLink {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  position: relative;
+  pointer-events: auto;
+}
+.statLink:hover,
+.stats .statLink:hover b {
+  color: var(--hot);
+}
+.dashReview {
+  position: relative;
+  margin-left: auto;
+  gap: 5px;
+  font-weight: 650;
+  color: color-mix(in srgb, var(--hot) 82%, var(--text));
+  border-radius: 8px;
+  padding: 6px;
+}
+.dashReview:hover {
+  background: var(--warm);
+}
+.isList .dashReview {
+  display: none;
+}
+.last .dashReview svg {
+  width: 15px;
+}
+.crumb,
+.crumb a,
+.packTitle,
+.chapterTitle,
+.packMeta,
+.packMeta span,
+.packNumbers,
+.lastSession,
+.viewSwitch,
+.libraryTools,
+.inSearch,
+.statusTabs,
+.sortBox,
+.summaryCell,
+.activeFilters,
+.rowControls,
+.pagination,
+.batchBar,
+.batchBar > div,
+.batchBar label {
+  display: flex;
+  align-items: center;
+}
+.crumb {
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.crumb a:hover,
+.packActions button:hover,
+.chAction:hover,
+.rowControls button:hover,
+.showMore:hover,
+.activeFilters button:hover,
+.batchBar button:not(:disabled):hover {
+  color: var(--hot);
+}
+.crumb > svg {
+  width: 14px;
+}
+.packShelf .heading {
+  margin: 19px 0 20px;
+}
+.packShelf .heading .subjectHead {
+  flex: 1;
+}
+.packShelf .heading .actions {
+  flex: none;
+}
+.packShelf .filterBar {
+  margin: 0 0 21px;
+  height: 60px;
+}
+.packShelf .subjectHead h1 {
+  font-size: 27px;
+  line-height: 1.35;
+}
+.packDescription {
+  max-width: 75ch;
+  color: var(--muted);
+  line-height: 1.75;
+  margin: -5px 0 24px;
+}
+.packShelf .filterBar select {
+  max-width: min(40vw, 300px);
+}
+.viewSwitch {
+  gap: 4px;
+}
+.viewSwitch button,
+.statusTabs button {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 8px 13px;
+  border-radius: 10px;
+  gap: 7px;
+}
+.viewSwitch svg,
+.chAction svg,
+.libraryTools svg,
+.rowControls svg,
+.packMeta svg,
+.lastSession svg,
+.activeFilters svg,
+.batchBar svg {
+  width: 16px;
+  height: 16px;
+}
+.viewSwitch button:hover,
+.statusTabs button:hover {
+  background: var(--subtle);
+}
+.viewSwitch button[aria-pressed="true"] {
+  background: var(--warm);
+  color: color-mix(in srgb, var(--hot) 80%, var(--text));
+}
+.studyStats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 23px;
+}
+.summaryCell {
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  padding: 17px 20px;
+  gap: 15px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 13px;
+  color: var(--muted);
+}
+.summaryCell > span {
+  display: grid;
+  place-items: center;
+  width: 45px;
+  height: 45px;
+  border-radius: 13px;
+  color: var(--stat);
+  background: color-mix(in srgb, var(--stat) 14%, var(--surface));
+}
+.summaryCell > span svg {
+  width: 23px;
+  height: 23px;
+}
+.summaryCell:first-child {
+  --stat: #8772d5;
+}
+.summaryCell:nth-child(2) {
+  --stat: #528dda;
+}
+.summaryCell:nth-child(3) {
+  --stat: #3e9c79;
+}
+.summaryCell:last-child {
+  --stat: var(--hot);
+}
+.summaryCell strong {
+  display: block;
+  font-size: 23px;
+  color: var(--text);
+  line-height: 1.25;
+  margin-top: 2px;
+}
+.summaryCell small {
+  font-size: 13px;
+  font-weight: 500;
+  margin-left: 5px;
+}
+button.summaryCell > svg {
+  margin-left: auto;
+  color: var(--hot);
+  width: 17px;
+}
+button.summaryCell:hover {
+  background: var(--warm);
+  border-color: var(--orange);
+}
+.libraryTools {
+  gap: 16px;
+  margin: 18px 0 22px;
+}
+.inSearch {
+  gap: 10px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  height: 42px;
+  color: var(--dim);
+  padding: 0 14px;
+  flex: 1;
+  max-width: 480px;
+  margin-right: auto;
+  min-width: 0;
+}
+.inSearch svg {
+  width: 18px;
+  height: 18px;
+}
+.inSearch input[type="search"] {
+  border: none;
+  padding: 0;
+  box-shadow: none;
+  background: none;
+  font-size: 14px;
+  color: var(--text);
+}
+.inSearch:focus-within {
+  border-color: var(--hot);
+}
+.statusTabs {
+  gap: 4px;
+}
+.statusTabs button {
+  border-radius: 22px;
+  padding: 7px 15px;
+}
+.statusTabs button[aria-pressed="true"] {
+  color: var(--surface);
+  background: var(--text);
+}
+.sortBox {
+  position: relative;
+  color: var(--muted);
+}
+.sortBox select {
+  padding: 9px 9px 9px 33px;
+  background: var(--surface);
+  font-size: 14px;
+  field-sizing: content;
+}
+.sortBox svg {
+  position: absolute;
+  pointer-events: none;
+  left: 11px;
+}
+.chapterGroup {
+  margin-top: 22px;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.chapterGroup + .chapterGroup {
+  margin-top: 26px;
+}
+.chapterTitle {
+  gap: 10px;
+}
+.chapterTitle button:first-child {
+  justify-content: flex-start;
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  text-align: left;
+  gap: 10px;
+}
+.chapterTitle strong {
+  font-size: 17px;
+}
+.chapterTitle button:first-child > svg:first-child {
+  color: var(--dim);
+  width: 17px;
+  transition: transform 0.16s;
+}
+.chapterTitle button[aria-expanded="false"] > svg:first-child {
+  transform: rotate(-90deg);
+}
+.chapterTitle button:first-child > svg:nth-child(2) {
+  color: #e8a343;
+  fill: #ffe3b3;
+}
+.chapterTitle span {
+  font-size: 13px;
+  color: var(--dim);
+  margin-left: 6px;
+  flex: none;
+}
+.chAction,
+.showMore {
+  font-size: 13px;
+  color: var(--muted);
+  gap: 5px;
+  padding: 7px 8px;
+}
+.packCard {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  transition:
+    border-color 0.18s,
+    box-shadow 0.18s;
+}
+.packCard:hover {
+  box-shadow: 0 4px 12px #4b371209;
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+.packOpen {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(180px, 21%) minmax(
+      170px,
+      20%
+    ) auto;
+  gap: 18px;
+  align-items: center;
+  padding: 20px 65px 20px 22px;
+  border-radius: inherit;
+}
+.packOpen > svg {
+  color: var(--dim);
+  width: 17px;
+}
+.packCard:has(.menu) {
+  z-index: 3;
+}
+.packCard .packActions {
+  position: absolute;
+  right: 15px;
+  top: calc(50% - 18px);
+}
+.packActions {
+  position: relative;
+}
+.packActions .menu {
+  right: 0;
+  top: 40px;
+  width: 188px;
+  text-align: left;
+  max-height: 78dvh;
+  overflow: auto;
+}
+.packActions .menu hr {
+  margin: 3px 0;
+}
+.packActions .menu button {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 9px 13px;
+  font-size: 14px;
+}
+.packActions .menu .red:hover {
+  background: var(--alert);
+}
+.packArt {
+  display: grid;
+  place-items: center;
+  width: 47px;
+  height: 51px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  border-radius: 12px;
+  position: relative;
+}
+.packArt svg {
+  width: 24px;
+  height: 24px;
+}
+.loose {
+  border-style: dashed;
+}
+.loose .packArt {
+  color: var(--dim);
+  background: var(--subtle);
+}
+.packTitle {
+  gap: 9px;
+}
+.packTitle strong {
+  font-size: 17px;
+}
+.sourceLabel {
+  flex: none;
+  font-size: 12px;
+  font-weight: 550;
+  background: var(--subtle);
+  color: var(--muted);
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+.packMeta,
+.lastSession,
+.packInfo p,
+.matches {
+  font-size: 13px;
+  color: var(--dim);
+  gap: 9px;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.packMeta {
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+.packMeta i {
+  width: 3px;
+  height: 3px;
+  border-radius: 100%;
+  background: var(--dim);
+}
+.packMeta span {
+  gap: 5px;
+}
+.packMeta svg {
+  width: 14px;
+  height: 14px;
+}
+.packInfo p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.matches {
+  color: var(--hot);
+}
+.packNumbers {
+  gap: 18px;
+  justify-content: center;
+  white-space: nowrap;
+}
+.packNumbers strong {
+  font-size: 19px;
+}
+.packNumbers small,
+.packNumbers span {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.packNumbers span {
+  border-left: 1px solid var(--line);
+  padding-left: 18px;
+}
+.packNumbers b {
+  font-size: 17px;
+  color: var(--text);
+  margin-left: 4px;
+}
+.lastSession {
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+}
+.lastSession svg {
+  width: 15px;
+  height: 15px;
+}
+.activeFilters,
+.rowControls,
+.batchBar {
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--muted);
+  margin: 10px 0;
+}
+.rowControls button,
+.activeFilters button {
+  font-size: 14px;
+  gap: 6px;
+  min-height: 35px;
+}
+.rowControls button {
+  font-weight: 650;
+}
+.activeFilters {
+  background: var(--warm);
+  border-radius: 12px;
+  padding: 5px 14px;
+  overflow-wrap: anywhere;
+}
+.itemList .entry + .entry {
+  border-top: 1px solid var(--line);
+}
+.itemList .row:has(input) {
+  padding-left: 19px;
+}
+.itemList .rowMain[aria-expanded="true"] > svg:last-child {
+  transform: rotate(180deg);
+}
+.itemList .row:has(input:checked),
+.entry.expanded .row {
+  background: color-mix(in srgb, var(--warm) 65%, var(--surface));
+}
+.itemList input,
+.batchBar input {
+  accent-color: var(--orange);
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.questionPreview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.questionPreview > .markdown:first-of-type {
+  font-weight: 650;
+  font-size: 17px;
+}
+.questionPreview .btn {
+  justify-self: end;
+}
+.entry .questionPreview {
+  padding: 22px clamp(24px, 5vw, 60px);
+}
+.batchBar {
+  position: sticky;
+  top: 10px;
+  z-index: 2;
+  border: 1px solid var(--line);
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 3px 14px #5440270f;
+}
+.batchBar > div {
+  gap: 20px;
+}
+.batchBar label {
+  gap: 8px;
+  cursor: pointer;
+}
+.batchBar button {
+  gap: 6px;
+  padding: 6px 2px;
+}
+.batchBar button:disabled {
+  opacity: 0.38;
+}
+.pagination {
+  justify-content: center;
+  gap: 14px;
+  margin-top: 22px;
+}
+.pagination select {
+  background: var(--surface);
+  width: auto;
+  font-size: 14px;
+  padding: 10px;
+}
+.toTop {
+  position: fixed;
+  z-index: 2;
+  right: max(16px, calc((100vw - 1280px) / 2));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  background: var(--text);
+  color: var(--surface);
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  box-shadow: 0 4px 20px #49372225;
+}
+.toTop:hover {
+  background: var(--hot);
+  color: white;
+}
+@media (max-width: 1000px) {
+  .summaryCell {
+    padding: 14px;
+    gap: 10px;
+  }
+  .summaryCell > span {
+    width: 38px;
+    height: 39px;
+  }
+  .summaryCell strong {
+    font-size: 21px;
+  }
+  .studyStats {
+    gap: 10px;
+  }
+  .packOpen {
+    padding: 18px 50px 18px 16px;
+    gap: 12px;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+  }
+  .packOpen > svg {
+    display: none;
+  }
+  .packNumbers {
+    gap: 10px;
+  }
+  .packNumbers span {
+    padding-left: 10px;
+  }
+  .packCard .packActions {
+    right: 9px;
+  }
+  .libraryTools {
+    gap: 10px;
+  }
+  .packShelf .heading .actions {
+    width: auto;
+  }
+  .dashReview {
+    padding-inline: 1px;
+  }
+  .dashReview svg {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .packShelf .heading {
+    margin: 13px 0;
+    gap: 13px;
+  }
+  .packShelf .heading .actions {
+    width: 100%;
+  }
+  .packShelf .heading .subjectHead {
+    width: 100%;
+  }
+  .packShelf .heading .subjectHead h1 {
+    font-size: 23px;
+  }
+  .packShelf .filterBar {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 0 0 10px;
+    gap: 12px;
+    margin-bottom: 15px;
+  }
+  .packShelf .filterBar select {
+    max-width: 100%;
+  }
+  .packShelf .subnav {
+    height: 42px;
+  }
+  .viewSwitch button {
+    font-size: 13px;
+    gap: 5px;
+    padding: 8px;
+  }
+  .studyStats {
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+    margin-bottom: 14px;
+  }
+  .summaryCell {
+    border-radius: 13px;
+    padding: 10px 14px;
+    font-size: 12px;
+  }
+  .summaryCell > span {
+    width: 34px;
+    height: 35px;
+    border-radius: 10px;
+  }
+  .summaryCell > span svg {
+    width: 19px;
+    height: 19px;
+  }
+  .summaryCell strong {
+    font-size: 19px;
+    line-height: 1.2;
+  }
+  .summaryCell small {
+    font-size: 12px;
+  }
+  .libraryTools {
+    margin: 14px 0;
+    gap: 7px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .libraryTools:has(.statusTabs) .inSearch {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .inSearch input[type="search"] {
+    font-size: 16px;
+  }
+  .statusTabs button {
+    padding: 7px 12px;
+    font-size: 13px;
+  }
+  .sortBox select {
+    font-size: 13px;
+  }
+  .packOpen {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 11px 14px;
+    padding: 17px 18px;
+  }
+  .packInfo {
+    grid-column: 2/-1;
+    padding-right: 25px;
+  }
+  .packNumbers {
+    grid-column: 1/3;
+    justify-content: start;
+  }
+  .lastSession {
+    font-size: 12px;
+  }
+  .packNumbers span,
+  .packNumbers small {
+    font-size: 13px;
+  }
+  .packNumbers strong,
+  .packNumbers b {
+    font-size: 16px;
+  }
+  .packMeta {
+    font-size: 12px;
+  }
+  .packCard .packActions {
+    top: 10px;
+  }
+  .chapterTitle button:first-child {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    gap: 4px 7px;
+    flex: 1;
+  }
+  .chapterTitle strong {
+    font-size: 16px;
+  }
+  .chapterTitle span {
+    grid-column: 2/-1;
+    margin: 0;
+    font-size: 12px;
+  }
+  .chapterTitle {
+    gap: 4px;
+  }
+  .chapterGroup,
+  .chapterGroup + .chapterGroup {
+    margin-top: 20px;
+  }
+  .batchBar {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .batchBar > div {
+    gap: 9px;
+    justify-content: space-between;
+    flex: 1 1 100%;
+  }
+  .batchBar button {
+    font-size: 13px;
+  }
+  .entry .questionPreview {
+    padding: 18px;
+  }
+}
+@media (max-width: 535px) {
+  .packShelf .filterBar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0;
+    border: 0;
+  }
+  .packShelf .subnav {
+    gap: 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  .viewSwitch {
+    justify-content: space-between;
+    gap: 2px;
+  }
+  .viewSwitch button {
+    flex: 1;
+    padding: 8px 4px;
+  }
+  .packArt {
+    width: 38px;
+    height: 42px;
+  }
+  .packArt svg {
+    width: 21px;
+    height: 21px;
+  }
+  .packOpen {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    padding: 15px;
+  }
+  .packTitle {
+    flex-wrap: wrap;
+    gap: 4px 7px;
+  }
+  .packTitle strong {
+    font-size: 16px;
+  }
+  .packNumbers {
+    grid-column: 1/-1;
+    border-top: 1px solid var(--line);
+    padding-top: 11px;
+  }
+  .packNumbers small,
+  .packNumbers span {
+    font-size: 12px;
+  }
+  .packNumbers b {
+    margin-left: 1px;
+  }
+  .lastSession {
+    position: absolute;
+    bottom: 17px;
+    right: 15px;
+    max-width: 48%;
+    gap: 4px;
+  }
+  .packMeta {
+    gap: 5px;
+  }
+  .packMeta svg {
+    display: none;
+  }
+  .batchBar {
+    padding: 8px 11px;
+  }
+  .pagination {
+    gap: 7px;
+  }
+  .pagination .btn,
+  .pagination select {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .packShelf {
+    padding-bottom: 40px;
+  }
+  .packShelf .row:has(input) {
+    padding-left: 8px;
+  }
+  .toTop {
+    height: 40px;
+    width: 40px;
+  }
+}
+@media (max-width: 375px) {
+  .viewSwitch button {
+    font-size: 12px;
+  }
+  .statusTabs button {
+    padding: 6px 9px;
+  }
+  .summaryCell {
+    padding: 9px;
+    gap: 7px;
+  }
+  .summaryCell > span {
+    width: 31px;
+    height: 33px;
+  }
+  .summaryCell > svg {
+    display: none;
+  }
+  .packNumbers {
+    gap: 6px;
+  }
+  .packNumbers span {
+    padding-left: 6px;
+  }
+  .lastSession {
+    font-size: 11px;
+    right: 11px;
+  }
+  .lastSession svg,
+  .batchBar button svg,
+  .pagination .btn svg {
+    display: none;
+  }
+  .packOpen {
+    padding-inline: 12px;
+  }
+  .packCard .packActions {
+    right: 6px;
+  }
+  .viewSwitch svg {
+    width: 14px;
+  }
+}
+
+@media (max-width: 760px) {
+  .packShelf .heading .packActions .menu {
+    left: 0;
+    right: auto;
+  }
+  .packShelf .heading .actions:has(.packActions:only-child) {
+    width: auto;
+  }
+}
+@media (max-width: 535px) {
+  main.container:has(.packShelf) {
+    padding-top: 12px;
+  }
+  .packShelf .heading {
+    margin: 10px 0 5px;
+    gap: 10px;
+  }
+  .packShelf .filterBar {
+    gap: 8px;
+    margin-bottom: 11px;
+  }
+  .packShelf .heading + .libraryTools,
+  .packShelf .heading + .studyStats {
+    margin-top: 14px;
+  }
+  .packShelf .heading + .packDescription {
+    margin-top: 14px;
+  }
+  .packShelf .chapterGroup {
+    margin-top: 14px;
+    gap: 8px;
+  }
+  .packShelf .studyStats {
+    gap: 7px;
+    margin-bottom: 12px;
+  }
+  .summaryCell {
+    padding-block: 8px;
+  }
+  .packShelf .libraryTools {
+    margin: 10px 0;
+  }
+}

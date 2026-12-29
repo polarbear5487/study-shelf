@@ -8,9 +8,14 @@ import {
   ChevronRight,
   TriangleAlert,
   HardDrive,
+  Layers3,
+  History,
 } from "lucide-react";
 import { Counts, Dialog, useApp } from "./core";
 import { dump, parseBackup } from "./model";
+
+import type { Repository } from "./repository";
+import { downloadText } from "./packs";
 
 function Highlight({ text, query }: { text: string; query: string }) {
   const pos = text.toLocaleLowerCase().indexOf(query);
@@ -30,6 +35,16 @@ export function SearchDialog() {
   const all = useMemo(() => {
     const chapters = new Map(d.chapters.map((c) => [c.id, c.name]));
     return [
+      ...d.packs.map((p) => ({
+        id: p.id,
+        s: p.subjectId,
+        title: p.name,
+        kind: p.type === "quiz" ? "測驗包" : "筆記包",
+        content: p.description,
+        chapter:
+          (p.archived ? "已封存 · " : "") +
+          (chapters.get(p.chapterId || "") || "未指定章節"),
+      })),
       ...d.notes.map((n) => ({
         id: n.id,
         s: n.subjectId,
@@ -39,15 +54,22 @@ export function SearchDialog() {
           n.tags.join(" ") +
           " " +
           n.content.replace(/data:image\/[^)\s]+/g, "[圖片]"),
-        chapter: chapters.get(n.chapterId),
+        chapter: chapters.get(n.chapterId || "") ?? "未指定章節",
       })),
       ...d.questions.map((q) => ({
         id: q.id,
         s: q.subjectId,
         title: q.question,
         kind: "題目",
-        content: q.options.join(" ") + " " + q.answer + " " + q.explanation,
-        chapter: chapters.get(q.chapterId),
+        content:
+          q.tags.join(" ") +
+          " " +
+          q.options.join(" ") +
+          " " +
+          q.answer +
+          " " +
+          q.explanation,
+        chapter: chapters.get(q.chapterId || "") ?? "未指定章節",
       })),
       ...d.examRecords.map((r) => ({
         id: r.id,
@@ -73,7 +95,8 @@ export function SearchDialog() {
         <input
           data-focus
           type="search"
-          placeholder="搜尋筆記、題目、章節或標籤…"
+          aria-label="搜尋學習資料"
+          placeholder="搜尋包、筆記、題目、章節或標籤…"
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
@@ -106,11 +129,23 @@ export function SearchDialog() {
                     key={x.kind + x.id}
                     onClick={() =>
                       x.kind === "題目"
-                        ? open({ kind: "practice", ids: [x.id] })
-                        : go((x.kind === "筆記" ? "note/" : "exam/") + x.id)
+                        ? open({ kind: "preview", id: x.id })
+                        : go(
+                            (x.kind.endsWith("包")
+                              ? "pack/"
+                              : x.kind === "筆記"
+                                ? "note/"
+                                : "exam/") + x.id,
+                          )
                     }
                   >
-                    {x.kind === "題目" ? <ListChecks /> : <FileText />}
+                    {x.kind.endsWith("包") ? (
+                      <Layers3 />
+                    ) : x.kind === "題目" ? (
+                      <ListChecks />
+                    ) : (
+                      <FileText />
+                    )}
                     <div className="rowText">
                       <strong>
                         <Highlight text={x.title} query={query} />
@@ -141,7 +176,43 @@ export function SearchDialog() {
   );
 }
 
-export function Backup({ file }: { file?: File }) {
+export function MigrationBackup({ repo }: { repo: Repository }) {
+  const [problem, setProblem] = useState("");
+
+  const [hasOld, showOld] = useState(false);
+  useEffect(() => {
+    repo
+      .hasMigrationBackup()
+      .then(showOld)
+      .catch(() => setProblem("無法檢查升級前備份。"));
+  }, [repo]);
+  async function oldBackup() {
+    try {
+      const raw = await repo.migrationBackup();
+      if (raw) downloadText("StudyShelf-升級前備份-v1.json", raw);
+      else setProblem("此瀏覽器沒有升級前備份。");
+    } catch {
+      setProblem("無法讀取升級前備份，請再試一次。");
+    }
+  }
+
+  return (
+    <>
+      {problem && (
+        <p className="red" role="alert">
+          {problem}
+        </p>
+      )}
+      {hasOld && (
+        <button className="btn" onClick={oldBackup}>
+          <History />
+          下載升級前自動備份
+        </button>
+      )}
+    </>
+  );
+}
+export function Backup({ file, repo }: { file?: File; repo: Repository }) {
   const { d, change, go, busy } = useApp();
   const [ready, setReady] = useState<ReturnType<typeof parseBackup>>();
   const [problem, setProblem] = useState("");
@@ -164,17 +235,11 @@ export function Backup({ file }: { file?: File }) {
   useEffect(() => {
     if (file) read(file);
   }, [file]);
-  const download = () => {
-    const a = document.createElement("a");
-    a.download =
-      "StudyShelf-" + new Date().toISOString().slice(0, 10) + ".json";
-    const url = URL.createObjectURL(
-      new Blob([dump(d)], { type: "application/json" }),
+  const download = () =>
+    downloadText(
+      "StudyShelf-" + new Date().toISOString().slice(0, 10) + ".json",
+      dump(d),
     );
-    a.href = url;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-  };
   return (
     <Dialog title="備份與還原" wide>
       <div className="backup">
@@ -190,6 +255,7 @@ export function Backup({ file }: { file?: File }) {
           <Download />
           匯出 JSON 備份
         </button>
+        <MigrationBackup repo={repo} />
         <hr />
         <h3>從備份還原</h3>
         <input
@@ -220,11 +286,14 @@ export function Backup({ file }: { file?: File }) {
           <>
             <div className="backupPreview">
               <strong>
-                備份預覽 · {new Date(ready.exportedAt).toLocaleString("zh-TW")}
+                備份預覽 ·{" "}
+                {ready.version === 1 ? "舊版資料，還原時會自動分包 · " : ""}
+                {new Date(ready.exportedAt).toLocaleString("zh-TW")}
               </strong>
               <Counts d={ready.data} />
               <p className="hint">
-                另含 {ready.data.chapters.length} 個章節、
+                另含 {ready.data.packs.length} 個包、
+                {ready.data.chapters.length} 個章節、
                 {ready.data.answerHistory.length} 次作答、
                 {ready.data.examRecords.length} 份考古題及{" "}
                 {ready.data.inboxItems.length} 筆收件匣資料。

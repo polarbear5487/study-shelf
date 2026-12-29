@@ -1,0 +1,200 @@
+.quizSetup {
+  display: grid;
+  gap: 21px;
+}
+.quizSetup fieldset {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+.quizSetup legend {
+  font-size: 15px;
+  font-weight: 700;
+  padding: 0;
+  margin-bottom: 9px;
+}
+.quizSetup legend small,
+.quizModes small {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 13px;
+}
+.quizSetup legend small {
+  margin-left: 6px;
+}
+.quizChoices,
+.quizTarget {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.quizTarget {
+  margin-top: 11px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+.quizTarget select:only-child {
+  grid-column: 1 / -1;
+}
+.quizSetup fieldset > p {
+  margin-top: 8px;
+}
+.quizChoices .btn {
+  padding-inline: 6px;
+  font-size: 14px;
+}
+.quizChoices .btn[aria-pressed="true"] {
+  background: var(--warm);
+  color: color-mix(in srgb, var(--hot) 77%, var(--text));
+  border-color: var(--orange);
+}
+.quizScopes {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.quizLength {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.quizModes .btn {
+  text-align: left;
+  height: auto;
+  padding: 13px;
+  justify-content: flex-start;
+  gap: 12px;
+  white-space: normal;
+}
+.quizModes .btn svg {
+  width: 23px;
+  height: 23px;
+}
+.quizModes small {
+  display: block;
+  margin-top: 2px;
+}
+.quizCustom,
+.sessionProgress,
+.examTimer,
+.sessionTime {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.quizCustom {
+  margin-top: 12px;
+  font-size: 14px;
+  gap: 12px;
+}
+.quizCustom input {
+  max-width: 130px;
+}
+.sessionCount {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 14px;
+}
+.sessionTime {
+  color: var(--muted);
+}
+.examTimer {
+  background: var(--warm);
+  color: color-mix(in srgb, var(--hot) 74%, var(--text));
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+.examTimer svg,
+.sessionTime svg {
+  width: 17px;
+  height: 17px;
+}
+.sessionProgress {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.sessionProgress .hint {
+  margin-inline: 3px auto;
+}
+.sessionProgress select {
+  width: auto;
+  max-width: 100%;
+  padding: 7px 8px;
+  font-size: 14px;
+}
+.sessionConfirm {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+.practice .option.right[aria-pressed="true"] {
+  background: var(--mint);
+  border-color: var(--good);
+}
+.practice .option.wrong[aria-pressed="true"] {
+  background: var(--alert);
+  border-color: var(--bad);
+}
+@media (max-width: 610px) {
+  .quizSetup {
+    gap: 17px;
+  }
+  .quizChoices,
+  .quizTarget {
+    gap: 7px;
+  }
+  .quizScopes {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .quizScopes .btn {
+    grid-column: span 2;
+  }
+  .quizScopes .btn:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+  .quizChoices .btn {
+    font-size: 14px;
+    min-height: 40px;
+    padding-inline: 4px;
+  }
+  .quizModes .btn {
+    padding: 10px;
+    gap: 7px;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .quizModes .btn svg {
+    width: 18px;
+    height: 18px;
+    margin-top: 1px;
+  }
+  .quizModes small {
+    font-size: 12px;
+  }
+  .sessionProgress {
+    gap: 4px;
+  }
+  .sessionProgress select,
+  .sessionProgress .hint {
+    font-size: 12px;
+  }
+  .examTimer {
+    font-size: 14px;
+    gap: 5px;
+    padding: 6px;
+  }
+}
+@media (max-width: 415px) {
+  .quizTarget {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .quizModes .btn svg {
+    display: none;
+  }
+  .quizModes .btn {
+    padding: 10px 4px;
+    text-align: center;
+  }
+  .sessionCount {
+    font-size: 13px;
+  }
+}
