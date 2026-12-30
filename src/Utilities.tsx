@@ -251,6 +251,10 @@ export function Backup({ file, repo }: { file?: File; repo: Repository }) {
         </h3>
         <Counts d={d} />
         <p className="hint">
+          {d.learningPaths.length} 條學習路徑、{d.pathNodes.length}{" "}
+          個節點與學習進度會一併備份。
+        </p>
+        <p className="hint">
           僅儲存在此裝置的瀏覽器中。換裝置、網址或清除瀏覽資料前，請先備份。
         </p>
         <button className="btn primary" onClick={download}>
@@ -293,6 +297,13 @@ export function Backup({ file, repo }: { file?: File; repo: Repository }) {
                 {new Date(ready.exportedAt).toLocaleString("zh-TW")}
               </strong>
               <Counts d={ready.data} />
+              <p className="hint">
+                {ready.data.learningPaths.length} 條學習路徑、
+                {ready.data.pathNodes.length} 個節點、
+                {ready.data.nodeProgress.length} 筆節點進度。
+                {ready.version < 3 &&
+                  "舊版備份未包含學習路徑，還原後會移除現有路徑與進度。"}
+              </p>
               <p className="hint">
                 另含 {ready.data.packs.length} 個包、
                 {ready.data.chapters.length} 個章節、

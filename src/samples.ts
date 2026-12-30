@@ -432,7 +432,66 @@ export function legacySampleLibrary(): LegacyLibrary {
 }
 
 export function sampleLibrary(): Library {
-  return migrateLegacy(legacySampleLibrary());
+  const d = migrateLegacy(legacySampleLibrary());
+  addSamplePath(d);
+  return d;
+}
+
+// Called only on first install and during the one-time database upgrade.
+// Reuse the existing demo packs without rewriting any old row or attempt.
+export function addSamplePath(d: Library) {
+  const subjectId = "demo-0";
+  const subject = d.subjects.find((s) => s.id === subjectId);
+  if (!subject || subject.name !== courses[0][0] || d.learningPaths.length)
+    return;
+  const chapters = ["demo-0-c0", "demo-0-c1"];
+  for (const chapterId of chapters) {
+    if (
+      !d.chapters.some((c) => c.id === chapterId && c.subjectId === subjectId)
+    )
+      return;
+    for (const type of ["note", "quiz"]) {
+      if (
+        !d.packs.some(
+          (p) =>
+            p.id === "legacy-" + type + "-" + chapterId &&
+            p.type === type &&
+            p.subjectId === subjectId &&
+            p.chapterId === chapterId &&
+            !p.archived,
+        )
+      )
+        return;
+    }
+  }
+  const pathId = "demo-path-0";
+  d.learningPaths.push({
+    id: pathId,
+    subjectId,
+    name: "資料結構入門",
+    description: "從堆疊與佇列開始，再練習雜湊表、堆積與圖的走訪。",
+    ownerId: "local",
+    createdAt: subject.createdAt,
+  });
+  chapters.forEach((chapterId, order) => {
+    const lessons = courses[0][4];
+    d.pathNodes.push({
+      id: "demo-node-" + order,
+      pathId,
+      ownerId: "local",
+      title: order ? "雜湊表、鏈結串列、堆積與圖" : "堆疊、佇列與二元搜尋樹",
+      order,
+      prerequisiteNodeIds: order ? ["demo-node-0"] : [],
+      notePackIds: ["legacy-note-" + chapterId],
+      quizPackIds: ["legacy-quiz-" + chapterId],
+      noteTopics: (order ? lessons.slice(2) : lessons.slice(0, 2)).map(
+        ([title]) => title,
+      ),
+      quizCount: 0,
+      masteryThreshold: 0.8,
+      status: order ? "locked" : "available",
+    });
+  });
 }
 
 // Only remove subjects containing original sample material. A renamed,
@@ -443,6 +502,8 @@ const originals = {
   packs: new Map(baseline.packs.map((x) => [x.id, x])),
   questions: new Map(baseline.questions.map((x) => [x.id, x])),
   notes: new Map(baseline.notes.map((x) => [x.id, x])),
+  learningPaths: new Map(baseline.learningPaths.map((x) => [x.id, x])),
+  pathNodes: new Map(baseline.pathNodes.map((x) => [x.id, x])),
 };
 function sameContent<T extends object>(actual: T, expected: T | undefined) {
   return (
@@ -467,7 +528,24 @@ export function removableSamples(d: Library) {
   );
   for (const n of d.notes)
     if (n.updatedAt !== n.createdAt) protectedIds.add(n.subjectId);
-  for (const table of ["chapters", "packs", "notes", "questions"] as const) {
+  const progress = new Set(d.nodeProgress.map((p) => p.nodeId));
+  const paths = new Map(d.learningPaths.map((p) => [p.id, p.subjectId]));
+  for (const node of d.pathNodes) {
+    const sid = paths.get(node.pathId);
+    if (
+      sid &&
+      (progress.has(node.id) ||
+        !sameContent(node, originals.pathNodes.get(node.id)))
+    )
+      protectedIds.add(sid);
+  }
+  for (const table of [
+    "chapters",
+    "packs",
+    "notes",
+    "questions",
+    "learningPaths",
+  ] as const) {
     for (const item of d[table]) {
       if (
         !item.subjectId.startsWith("demo-") ||

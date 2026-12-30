@@ -115,7 +115,7 @@ const membership = {
   chapterId: id.nullable(),
   packId: id.nullable(),
 };
-const library = z.object({
+const packLibrary = z.object({
   subjects: z.array(oldSubject.extend(owner)),
   chapters: z.array(oldChapter.extend(owner)),
   packs: z.array(pack),
@@ -129,7 +129,46 @@ const library = z.object({
   ),
   inboxItems: z.array(oldInbox.extend(owner)),
 });
+const learningPath = z.object({
+  ...entity,
+  ...owner,
+  name: nonEmpty,
+  description: z.string(),
+  createdAt: date,
+});
+const links = z.array(id).refine((ids) => new Set(ids).size === ids.length);
+const pathNode = z.object({
+  id,
+  ...owner,
+  pathId: id,
+  title: nonEmpty,
+  order: z.number().int().nonnegative(),
+  prerequisiteNodeIds: links,
+  notePackIds: links,
+  quizPackIds: links,
+  noteTopics: z.array(nonEmpty).default([]),
+  quizCount: z.number().int().nonnegative().default(0),
+  masteryThreshold: z.number().positive().max(1).default(0.8),
+  status: z.enum(["locked", "available", "in_progress", "mastered"]),
+});
+const nodeProgress = z.object({
+  id,
+  ...owner,
+  nodeId: id,
+  bestScore: z.number().min(0).max(1),
+  attempts: z.number().int().nonnegative(),
+  masteredAt: date.nullable(),
+  lastAttemptAt: date.nullable(),
+});
+const library = packLibrary.extend({
+  learningPaths: z.array(learningPath),
+  pathNodes: z.array(pathNode),
+  nodeProgress: z.array(nodeProgress),
+});
 export type Library = z.infer<typeof library>;
+export type LearningPath = Library["learningPaths"][number];
+export type PathNode = Library["pathNodes"][number];
+export type NodeProgress = Library["nodeProgress"][number];
 export type Subject = Library["subjects"][number];
 export type Chapter = Library["chapters"][number];
 export type Pack = Library["packs"][number];
@@ -145,6 +184,9 @@ export const legacyCollections = Object.keys(
   legacy.shape,
 ) as (keyof LegacyLibrary)[];
 export const emptyLibrary = (): Library => ({
+  learningPaths: [],
+  pathNodes: [],
+  nodeProgress: [],
   subjects: [],
   chapters: [],
   packs: [],
@@ -172,8 +214,17 @@ export function makePack(
     ownerId: "local",
   };
 }
+export function removePath(d: Library, pathId: string) {
+  const nodeIds = new Set(
+    d.pathNodes.filter((n) => n.pathId === pathId).map((n) => n.id),
+  );
+  d.learningPaths = d.learningPaths.filter((p) => p.id !== pathId);
+  d.pathNodes = d.pathNodes.filter((n) => n.pathId !== pathId);
+  d.nodeProgress = d.nodeProgress.filter((p) => !nodeIds.has(p.nodeId));
+}
 export function removeSubjects(d: Library, ids: string[]) {
   const keep = (x: { subjectId: string }) => !ids.includes(x.subjectId);
+  for (const path of d.learningPaths) if (!keep(path)) removePath(d, path.id);
   d.subjects = d.subjects.filter((s) => !ids.includes(s.id));
   d.chapters = d.chapters.filter(keep);
   d.packs = d.packs.filter(keep);
@@ -191,6 +242,12 @@ export function removeQuestions(d: Library, ids: string[]) {
   d.answerHistory = d.answerHistory.filter((a) => !trash.has(a.questionId));
 }
 export function removePack(d: Library, packId: string) {
+  for (const node of d.pathNodes) {
+    if (node.notePackIds.includes(packId))
+      node.notePackIds = node.notePackIds.filter((id) => id !== packId);
+    if (node.quizPackIds.includes(packId))
+      node.quizPackIds = node.quizPackIds.filter((id) => id !== packId);
+  }
   d.packs = d.packs.filter((p) => p.id !== packId);
   d.notes = d.notes.filter((n) => n.packId !== packId);
   removeQuestions(
@@ -231,6 +288,43 @@ function validateLinks(data: Library) {
     data.answerHistory.some((x) => !questions.has(x.questionId))
   )
     throw Error("資料關聯不完整，請檢查科目、章節、包、題目與作答紀錄。");
+
+  const paths = new Map(data.learningPaths.map((p) => [p.id, p.subjectId]));
+  const nodes = new Map(data.pathNodes.map((n) => [n.id, n]));
+  const orders = new Set<string>();
+  if (data.learningPaths.some((p) => !subjects.has(p.subjectId)))
+    throw Error("學習路徑找不到所屬科目。");
+  for (const node of data.pathNodes) {
+    const subjectId = paths.get(node.pathId);
+    const key = node.pathId + ":" + node.order;
+    if (!subjectId || orders.has(key))
+      throw Error("節點所屬的路徑不存在，或同一路徑內的節點順序重複。");
+    orders.add(key);
+    // Requiring a strictly earlier prerequisite also rules out cycles.
+    for (const id of node.prerequisiteNodeIds) {
+      const prerequisite = nodes.get(id);
+      if (
+        prerequisite?.pathId !== node.pathId ||
+        prerequisite.order >= node.order
+      )
+        throw Error("先修節點必須位於同一條學習路徑的前面。");
+    }
+    const bound = (id: string, type: Pack["type"]) => {
+      const pack = packs.get(id);
+      return pack?.subjectId === subjectId && pack.type === type;
+    };
+    if (
+      node.notePackIds.some((id) => !bound(id, "note")) ||
+      node.quizPackIds.some((id) => !bound(id, "quiz"))
+    )
+      throw Error("節點綁定的包不存在、類型不符或屬於其他科目。");
+  }
+  const progressNodes = new Set(data.nodeProgress.map((p) => p.nodeId));
+  if (
+    progressNodes.size !== data.nodeProgress.length ||
+    data.nodeProgress.some((p) => !nodes.has(p.nodeId))
+  )
+    throw Error("學習進度重複或找不到對應節點。");
 }
 
 export function migrateLegacy(old: LegacyLibrary): Library {
@@ -285,6 +379,9 @@ export function migrateLegacy(old: LegacyLibrary): Library {
     packId: packFor(q, "quiz"),
   }));
   const data: Library = {
+    learningPaths: [],
+    pathNodes: [],
+    nodeProgress: [],
     subjects: old.subjects.map(owned),
     chapters: old.chapters.map(owned),
     notes,
@@ -302,11 +399,12 @@ export function migrateLegacy(old: LegacyLibrary): Library {
 }
 
 export function dump(data: Library) {
-  return JSON.stringify({ version: 2, exportedAt: now(), data }, null, 2);
+  return JSON.stringify({ version: 3, exportedAt: now(), data }, null, 2);
 }
 const backup = z.discriminatedUnion("version", [
   z.object({ version: z.literal(1), exportedAt: date, data: legacy }),
-  z.object({ version: z.literal(2), exportedAt: date, data: library }),
+  z.object({ version: z.literal(2), exportedAt: date, data: packLibrary }),
+  z.object({ version: z.literal(3), exportedAt: date, data: library }),
 ]);
 export function parseBackup(raw: string) {
   let input: unknown;
@@ -321,10 +419,17 @@ export function parseBackup(raw: string) {
       "備份格式或版本不符，請檢查 " + result.error.issues[0].path.join("."),
     );
   const { version, exportedAt } = result.data;
-  const data =
+  const data: Library =
     result.data.version === 1
       ? migrateLegacy(result.data.data)
-      : result.data.data;
-  if (version === 2) validateLinks(data);
+      : result.data.version === 2
+        ? {
+            ...result.data.data,
+            learningPaths: [],
+            pathNodes: [],
+            nodeProgress: [],
+          }
+        : result.data.data;
+  if (version !== 1) validateLinks(data);
   return { version, exportedAt, data };
 }

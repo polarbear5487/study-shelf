@@ -6,6 +6,7 @@ import {
   Search,
   HardDriveDownload,
   LayoutGrid,
+  Route,
   NotebookText,
   ListChecks,
   CircleCheck,
@@ -26,16 +27,26 @@ import { Editor } from "./Editor";
 import { Practice, QuizSetup } from "./QuizSession";
 import { NoteView, LibraryView, QuestionDialog, ScrollTop } from "./Study";
 import { Backup, MigrationBackup, SearchDialog } from "./Utilities";
+import { PathBuilder } from "./PathBuilder";
+import {
+  PathList,
+  PathMap,
+  EditPath,
+  ChoosePathSubject,
+  Diagnose,
+} from "./Paths";
 import Markdown from "./Markdown";
 import "@fontsource-variable/nunito";
 import "./style.css";
 import "./packs.css";
+import "./paths.css";
 
 const currentPath = () => location.hash.replace(/^#\/?/, "");
 const navigation = [
   ["", "科目總覽", LayoutGrid],
   ["notes", "所有筆記", NotebookText],
   ["quiz", "測驗題庫", ListChecks],
+  ["paths", "學習路徑", Route],
 ] as const;
 
 function App({ initial, repo }: { initial: Snapshot; repo: Repository }) {
@@ -58,14 +69,20 @@ function App({ initial, repo }: { initial: Snapshot; repo: Repository }) {
     note = d.notes.find((n) => n.id === id),
     exam = d.examRecords.find((e) => e.id === id);
   const quiz = pack ? pack.type === "quiz" : section === "quiz";
+  const pathEntry =
+    page === "path" ? d.learningPaths.find((p) => p.id === id) : undefined;
+  const pathList =
+    page === "paths" || (page === "subject" && section === "paths");
   const active =
-    page === "subject" || pack
-      ? quiz
-        ? "quiz"
-        : "notes"
-      : page === "note"
-        ? "notes"
-        : page;
+    pathList || pathEntry
+      ? "paths"
+      : page === "subject" || pack
+        ? quiz
+          ? "quiz"
+          : "notes"
+        : page === "note"
+          ? "notes"
+          : page;
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     localStorage.setItem("study-theme", dark ? "dark" : "light");
@@ -137,6 +154,16 @@ function App({ initial, repo }: { initial: Snapshot; repo: Repository }) {
     </Empty>
   );
   if (!page) view = <Dashboard />;
+  else if (pathList && (page === "paths" || subject))
+    view = <PathList subject={subject} key={route} />;
+  else if (pathEntry)
+    view = (
+      <PathMap
+        path={pathEntry}
+        selectedId={section}
+        key={route + navigationId}
+      />
+    );
   else if (page === "notes" || page === "quiz")
     view = (
       <LibraryView
@@ -155,7 +182,8 @@ function App({ initial, repo }: { initial: Snapshot; repo: Repository }) {
         quiz={quiz}
       />
     );
-  else if (page === "note" && note) view = <NoteView note={note} />;
+  else if (page === "note" && note)
+    view = <NoteView note={note} query={query} />;
   else if (page === "exam" && exam)
     view = (
       <div className="paper">
@@ -226,6 +254,10 @@ function App({ initial, repo }: { initial: Snapshot; repo: Repository }) {
       {modal?.kind === "confirm" && <Confirm {...modal} />}
       {modal?.kind === "editor" && <Editor {...modal} />}
       {modal?.kind === "search" && <SearchDialog />}
+      {modal?.kind === "pathBuilder" && <PathBuilder {...modal} />}
+      {modal?.kind === "diagnose" && <Diagnose pathId={modal.pathId} />}
+      {modal?.kind === "pathEdit" && <EditPath pathId={modal.pathId} />}
+      {modal?.kind === "pathSubject" && <ChoosePathSubject mode={modal.mode} />}
       {modal?.kind === "backup" && <Backup repo={repo} file={modal.file} />}
       {modal?.kind === "practice" && <Practice {...modal} />}
       {modal?.kind === "setup" && <QuizSetup {...modal} />}
@@ -271,7 +303,7 @@ const repository = new IndexedRepository(() =>
   root.render(
     <div className="container empty">
       <h2>正在升級學習資料</h2>
-      <p>請關閉其他仍開著 StudyShelf 的舊版分頁，系統會自動繼續備份與分包。</p>
+      <p>請關閉其他仍開著 StudyShelf 的舊版分頁，系統會自動繼續升級。</p>
     </div>,
   ),
 );

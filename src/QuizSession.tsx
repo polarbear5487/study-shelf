@@ -26,6 +26,13 @@ import {
   type QuizOptions,
   type Scope,
 } from "./session";
+import {
+  linkedExam,
+  recordAssessment,
+  percent,
+  type Assessment,
+} from "./learning";
+import { PathResults } from "./PathResults";
 import Markdown from "./Markdown";
 import "./session.css";
 
@@ -45,6 +52,7 @@ export function QuizSetup({
   chapterId,
   packId,
   scope: initialScope,
+  nodeId,
 }: QuizOptions) {
   const { d, open } = useApp();
   const initialPack = d.packs.find((p) => p.id === packId && p.type === "quiz");
@@ -113,12 +121,30 @@ export function QuizSetup({
   const valid =
     Number.isInteger(requested) && requested > 0 && requested <= size;
 
+  const linked =
+    scope === "pack" && targetPack && valid
+      ? linkedExam(
+          d,
+          targetPack,
+          pool,
+          requested,
+          targetPack === packId ? nodeId : undefined,
+        )
+      : undefined;
   function start() {
     if (!valid) return;
+    const ids = pickQuestions(pool, requested, shuffled);
     open({
       kind: "practice",
       mode,
-      ids: pickQuestions(pool, requested, shuffled),
+      ids,
+      assessment: linked
+        ? {
+            pathId: linked.pathId,
+            diagnostic: false,
+            trials: [{ nodeId: linked.id, ids }],
+          }
+        : undefined,
     });
   }
   const titlePrefix = (id: string) => (sid ? "" : subjects.get(id) + " · ");
@@ -220,6 +246,12 @@ export function QuizSetup({
               </select>
             )}
           </div>
+          {linked && (
+            <p className="hint">
+              完成後計入「{linked.title}」的節點進度，過關門檻{" "}
+              {percent(linked.masteryThreshold)}。
+            </p>
+          )}
           {scope === "review" && size > 0 && (
             <p className="hint">
               複習最近一次答錯的題目。選擇「依序」會優先練習最久沒作答的題目。
@@ -410,9 +442,11 @@ function AnswerFields({
 export function Practice({
   ids,
   mode = "practice",
+  assessment,
 }: {
   ids: string[];
   mode?: Mode;
+  assessment?: Assessment;
 }) {
   const { d, open, change, busy } = useApp();
   const exam = mode === "exam";
@@ -479,6 +513,8 @@ export function Practice({
     change(
       (data) => {
         data.answerHistory.push(row);
+        if (assessment && last)
+          recordAssessment(data, assessment, [...results, row]);
       },
       "",
       () => setResults([...results, row]),
@@ -497,10 +533,11 @@ export function Practice({
       setElapsed(duration);
       setStage("result");
     };
-    if (rows.length)
+    if (rows.length || assessment)
       change(
         (data) => {
           data.answerHistory.push(...rows);
+          if (assessment) recordAssessment(data, assessment, rows);
         },
         "",
         showResult,
@@ -554,9 +591,11 @@ export function Practice({
         title="測驗結果"
         footer={
           <>
-            <button className="btn" onClick={restart}>
-              再練習一次
-            </button>
+            {!assessment?.diagnostic && (
+              <button className="btn" onClick={restart}>
+                再練習一次
+              </button>
+            )}
             <button
               className="btn"
               onClick={() => {
@@ -577,7 +616,7 @@ export function Practice({
           <h2>
             答對 {score} / {questions.length} 題
           </h2>
-          <p>本次正確率 {Math.round((100 * score) / questions.length)}%</p>
+          <p>本次正確率 {percent(score / questions.length)}</p>
           {exam && (
             <p className="sessionTime">
               <Clock3 />
@@ -587,10 +626,19 @@ export function Practice({
             </p>
           )}
         </div>
+        {assessment && <PathResults exam={assessment} answers={results} />}
       </Dialog>
     );
 
-  const title = reviewing ? "答案解析" : exam ? "考試模式" : "測驗練習";
+  const title = reviewing
+    ? "答案解析"
+    : assessment?.diagnostic
+      ? "診斷測驗"
+      : assessment
+        ? "節點測驗"
+        : exam
+          ? "考試模式"
+          : "測驗練習";
   const subject = d.subjects.find((s) => s.id === q.subjectId);
   const chapter = d.chapters.find((c) => c.id === q.chapterId);
   const previous = (

@@ -37,6 +37,24 @@
   background-color: var(--subtle);
   overflow-wrap: anywhere;
 }
+.editor .editorPackSummary {
+  padding: 10px 12px;
+  gap: 9px;
+}
+.editor .editorPackSummary p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.editor .editorMode .trail {
+  margin-top: 0;
+  min-width: 0;
+}
+.editor select:disabled {
+  color: var(--muted);
+  cursor: default;
+}
 .editorPackSummary svg {
   color: var(--hot);
   width: 24px;

@@ -1,4 +1,5 @@
 import { openDB, unwrap, type IDBPDatabase } from "idb";
+import { addSamplePath } from "./samples";
 import {
   collections,
   legacyCollections,
@@ -22,6 +23,8 @@ export interface Repository {
 const BACKUP_STORE = "prePackBackup";
 const BACKUP_TIME = "backupCreatedAt";
 const PENDING = "needsPackMigration";
+const PENDING_PATHS = "needsPathMigration";
+const pathTables = ["learningPaths", "pathNodes", "nodeProgress"] as const;
 
 // Copy each old record as-is, including image data, before touching the live
 // rows. A single serialized library could exceed the browser's per-value limit.
@@ -47,16 +50,22 @@ export class IndexedRepository implements Repository {
   private db: Promise<IDBPDatabase>;
   constructor(onBlocked?: () => void) {
     // Keep the existing database name. A different name would strand v1 data.
-    this.db = openDB("StudyShelf-v1", 2, {
+    this.db = openDB("StudyShelf-v1", 3, {
       upgrade(db, oldVersion, _next, tx) {
         if (oldVersion === 0) {
           for (const table of legacyCollections)
             db.createObjectStore(table, { keyPath: "id" });
           db.createObjectStore("meta");
         }
-        db.createObjectStore("packs", { keyPath: "id" });
-        db.createObjectStore(BACKUP_STORE);
+        if (oldVersion < 2) {
+          db.createObjectStore("packs", { keyPath: "id" });
+          db.createObjectStore(BACKUP_STORE);
+        }
         if (oldVersion === 1) snapshotV1(unwrap(tx));
+        for (const table of pathTables)
+          db.createObjectStore(table, { keyPath: "id" });
+        if (oldVersion === 2)
+          unwrap(tx).objectStore("meta").put(true, PENDING_PATHS);
       },
       blocked() {
         onBlocked?.();
@@ -100,9 +109,10 @@ export class IndexedRepository implements Repository {
       "readwrite",
     );
     const meta = tx.objectStore("meta");
-    const [revision, pending, entries] = await Promise.all([
+    const [revision, pending, pendingPaths, entries] = await Promise.all([
       meta.get("revision"),
       meta.get(PENDING),
+      meta.get(PENDING_PATHS),
       Promise.all(
         collections.map(
           async (table) =>
@@ -111,7 +121,7 @@ export class IndexedRepository implements Repository {
       ),
     ]);
     const records = Object.fromEntries(entries);
-    if (!pending) {
+    if (!pending && !pendingPaths) {
       await tx.done;
       if (!revision) {
         if (entries.some(([, rows]) => rows.length))
@@ -122,19 +132,33 @@ export class IndexedRepository implements Repository {
     }
     // Never seed a nonempty database, even if v1 was interrupted before it
     // recorded the revision. A genuinely new, empty v1 install may be seeded.
-    if (!revision && !entries.some(([, rows]) => rows.length)) {
-      await Promise.all([meta.delete(PENDING), tx.done]);
-      return null;
+    if (!revision) {
+      if (!entries.some(([, rows]) => rows.length)) {
+        await Promise.all([
+          meta.delete(PENDING),
+          meta.delete(PENDING_PATHS),
+          tx.done,
+        ]);
+        return null;
+      }
+      if (!pending) throw Error("本機資料版本遺失，已停止寫入。");
     }
-    const data = migrateLegacy(records as LegacyLibrary);
-    const next = (revision ?? 0) + 1;
+    const data = pending
+      ? migrateLegacy(records as LegacyLibrary)
+      : (records as Library);
+    addSamplePath(data);
+    // A regular v2 upgrade is additive. Leave the existing eight stores, the
+    // v1 snapshot and its metadata untouched, even when a sample path is added.
+    const next = pending ? (revision ?? 0) + 1 : revision;
     const writes: Promise<unknown>[] = [];
     try {
-      for (const table of collections) {
+      for (const table of pending ? collections : pathTables) {
         const store = tx.objectStore(table);
         for (const row of data[table]) writes.push(store.put(row));
       }
-      writes.push(meta.put(next, "revision"), meta.delete(PENDING));
+      if (pending)
+        writes.push(meta.put(next, "revision"), meta.delete(PENDING));
+      if (pendingPaths) writes.push(meta.delete(PENDING_PATHS));
       await Promise.all([...writes, tx.done]);
     } catch (error) {
       try {
@@ -155,11 +179,12 @@ export class IndexedRepository implements Repository {
     );
     const meta = tx.objectStore("meta");
     const revision = (base?.revision ?? 0) + 1;
-    const [pendingMigration, current] = await Promise.all([
+    const [pendingMigration, pendingPaths, current] = await Promise.all([
       meta.get(PENDING),
+      meta.get(PENDING_PATHS),
       meta.get("revision"),
     ]);
-    if (pendingMigration || (current ?? 0) !== revision - 1) {
+    if (pendingMigration || pendingPaths || (current ?? 0) !== revision - 1) {
       throw Error("其他分頁已更新資料。請先複製未儲存的內容，再重新整理。");
     }
     const pending: Promise<unknown>[] = [];

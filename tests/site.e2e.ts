@@ -227,7 +227,7 @@ test("檔案、圖片貼上與手機版面", async ({ page: p }) => {
   await expect(p.locator(".row")).toHaveCount(1);
 });
 
-test("新增筆記後跨科目搜尋，匯入 JSON 保留全數八張資料表", async ({
+test("新增筆記後跨科目搜尋，匯入 JSON 保留全數十一張資料表", async ({
   page: p,
 }) => {
   await p.goto("./");
@@ -243,6 +243,8 @@ test("新增筆記後跨科目搜尋，匯入 JSON 保留全數八張資料表",
   await expect(p.locator(".results h3")).toHaveCount(2);
   await button(p, "關閉").click();
   const data = await backup(p);
+  expect(data.version).toBe(3);
+  expect(Object.keys(data.data)).toHaveLength(11);
   data.data.examRecords.push({
     id: "exam1",
     ownerId: "local",

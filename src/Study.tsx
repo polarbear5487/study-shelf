@@ -29,9 +29,18 @@ import {
   SquareCheckBig,
   Target,
   Trash2,
+  Upload,
+  Route,
   X,
 } from "lucide-react";
-import { useApp, displayDate, ImportButton, Dialog, Empty } from "./core";
+import {
+  useApp,
+  displayDate,
+  ImportButton,
+  Dialog,
+  Empty,
+  SubjectTabs,
+} from "./core";
 import {
   types,
   removeQuestions,
@@ -145,12 +154,14 @@ function ItemList({
   pack,
   global,
   attempts,
+  nodeId,
 }: {
   rows: Item[];
   quiz: boolean;
   pack?: Pack;
   global: boolean;
   attempts: ReturnType<typeof attemptsFor>;
+  nodeId?: string;
 }) {
   const { d, open, change, go } = useApp();
   const [expand, setExpand] = useState("");
@@ -249,7 +260,11 @@ function ItemList({
                       ? check(item.id)
                       : isQ
                         ? setExpand(show ? "" : item.id)
-                        : go("note/" + item.id)
+                        : go(
+                            "note/" +
+                              item.id +
+                              (nodeId ? "?node=" + nodeId : ""),
+                          )
                   }
                 >
                   {!selected && !isQ && <FileText />}
@@ -396,6 +411,13 @@ export function LibraryView({
   const [sort, setSort] = useState<SortBy>("latest");
   const [text, setText] = useState(params.get("q") || "");
   const search = useDeferredValue(text.trim());
+  const fromNode =
+    pack &&
+    d.pathNodes.find(
+      (n) =>
+        n.id === params.get("node") &&
+        (quiz ? n.quizPackIds : n.notePackIds).includes(pack.id),
+    );
   const base = subject
     ? "subject/" + sid + (quiz ? "/quiz" : "/notes")
     : quiz
@@ -478,12 +500,30 @@ export function LibraryView({
       scope,
       subjectId: sid || undefined,
       packId: pack?.id,
+      nodeId: fromNode?.id,
       chapterId: pack?.chapterId,
     });
   const wrong = summary.wrong;
   const actions = (
     <div className="actions">
       {pack && <PackActions pack={pack} detail />}
+      {pack && !pack.archived && (
+        <button
+          className="btn"
+          onClick={() =>
+            open({
+              kind: "editor",
+              subjectId: sid,
+              chapterId: pack.chapterId,
+              packId: pack.id,
+              mode: quiz ? "quiz" : "notes",
+            })
+          }
+        >
+          <Upload />
+          {quiz ? "匯入測驗" : "匯入筆記"}
+        </button>
+      )}
       {!pack && <ImportButton subjectId={sid} mode={quiz ? "quiz" : "notes"} />}
       {quiz ? (
         <button
@@ -522,7 +562,16 @@ export function LibraryView({
           <ChevronLeft />
           科目總覽
         </a>
-        {pack && (
+        {fromNode && (
+          <>
+            <ChevronRight />
+            <a href={"#/path/" + fromNode.pathId + "/" + fromNode.id}>
+              <Route />
+              回到學習路徑
+            </a>
+          </>
+        )}
+        {pack && !fromNode && (
           <>
             <ChevronRight />
             <a href={"#/" + base + (pack.archived ? "?view=archive" : "")}>
@@ -555,22 +604,7 @@ export function LibraryView({
       {!pack && (
         <div className="filterBar">
           {subject ? (
-            <div className="subnav">
-              <a
-                className={quiz ? "" : "active"}
-                href={"#/subject/" + sid + "/notes"}
-              >
-                <FileText />
-                筆記
-              </a>
-              <a
-                className={quiz ? "active" : ""}
-                href={"#/subject/" + sid + "/quiz"}
-              >
-                <ListChecks />
-                測驗
-              </a>
-            </div>
+            <SubjectTabs subjectId={sid} section={quiz ? "quiz" : "notes"} />
           ) : (
             <select
               value={filter}
@@ -741,6 +775,7 @@ export function LibraryView({
           quiz={quiz}
           global={!sid}
           attempts={attempts}
+          nodeId={fromNode?.id}
         />
       ) : (
         <PackGroups
@@ -759,11 +794,18 @@ export function LibraryView({
   );
 }
 
-export function NoteView({ note }: { note: Note }) {
+export function NoteView({ note, query }: { note: Note; query?: string }) {
   const { d, open, change, go } = useApp();
   const subject = d.subjects.find((s) => s.id === note.subjectId)!;
   const chapter = d.chapters.find((c) => c.id === note.chapterId)!;
-  const path = "subject/" + subject.id + "/notes";
+  const fromNode = d.pathNodes.find(
+    (n) =>
+      n.id === new URLSearchParams(query).get("node") &&
+      n.notePackIds.includes(note.packId || ""),
+  );
+  const path = fromNode
+    ? "path/" + fromNode.pathId + "/" + fromNode.id
+    : "subject/" + subject.id + "/notes";
   const pack = d.packs.find((p) => p.id === note.packId);
   const remove = () =>
     open({
@@ -792,7 +834,7 @@ export function NoteView({ note }: { note: Note }) {
       <div className="heading">
         <a className="back" href={"#/" + path}>
           <ArrowLeft />
-          {subject.name}
+          {fromNode ? "回到學習路徑" : subject.name}
         </a>
         <div className="actions">
           <button
@@ -819,7 +861,12 @@ export function NoteView({ note }: { note: Note }) {
             <>
               {" "}
               /{" "}
-              <a className="link" href={"#/pack/" + pack.id}>
+              <a
+                className="link"
+                href={
+                  "#/pack/" + pack.id + (fromNode ? "?node=" + fromNode.id : "")
+                }
+              >
                 {pack.name}
               </a>
             </>

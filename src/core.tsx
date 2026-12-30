@@ -13,9 +13,11 @@ import {
   BookOpen,
   FileText,
   ListChecks,
+  Route,
 } from "lucide-react";
 import type { Library, Subject, Note } from "./model";
 
+import type { Assessment } from "./learning";
 import type { QuizOptions } from "./session";
 
 export type Modal =
@@ -30,8 +32,22 @@ export type Modal =
     }
   | { kind: "backup"; file?: File }
   | { kind: "search" }
+  | {
+      kind: "pathBuilder";
+      subjectId: string;
+      mode: "import" | "create" | "bind";
+      nodeId?: string;
+    }
+  | { kind: "diagnose"; pathId: string }
+  | { kind: "pathEdit"; pathId: string }
+  | { kind: "pathSubject"; mode: "create" | "import" }
   | ({ kind: "setup" } & QuizOptions)
-  | { kind: "practice"; ids: string[]; mode?: "practice" | "exam" }
+  | {
+      kind: "practice";
+      ids: string[];
+      mode?: "practice" | "exam";
+      assessment?: Assessment;
+    }
   | { kind: "preview"; id: string }
   | { kind: "confirm"; title: string; detail: string; action: () => void };
 
@@ -262,4 +278,34 @@ export function ago(time: number) {
         : mins < 43200
           ? Math.floor(mins / 1440) + " 天前"
           : displayDate(new Date(time).toISOString());
+}
+
+export function SubjectTabs({
+  subjectId,
+  section,
+}: {
+  subjectId: string;
+  section: "notes" | "quiz" | "paths";
+}) {
+  return (
+    <div className="subnav">
+      {(
+        [
+          ["notes", "筆記", FileText],
+          ["quiz", "測驗", ListChecks],
+          ["paths", "學習路徑", Route],
+        ] as const
+      ).map(([key, title, Icon]) => (
+        <a
+          key={key}
+          className={section === key ? "active" : ""}
+          aria-current={section === key ? "page" : undefined}
+          href={"#/subject/" + subjectId + "/" + key}
+        >
+          <Icon />
+          {title}
+        </a>
+      ))}
+    </div>
+  );
 }

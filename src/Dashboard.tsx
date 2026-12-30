@@ -37,6 +37,7 @@ import {
   useMenu,
 } from "./core";
 import { now, uid, removeSubjects, type Subject, type Library } from "./model";
+import { ContinueLearning } from "./Paths";
 import { latestAttempts } from "./session";
 import { colors, removableSamples } from "./samples";
 
@@ -167,6 +168,7 @@ export function Dashboard() {
         </div>
         <img src="./study.svg" className="heroImage" alt="" />
       </section>
+      <ContinueLearning />
       <div className="heading">
         <h2>我的科目</h2>
         <div className="actions">

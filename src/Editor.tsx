@@ -82,12 +82,13 @@ export function Editor({
   const { d, open, go, busy, change } = useApp();
   const [quiz, setQuiz] = useState(mode === "quiz");
   const importing = mode !== "write";
+  const targeted = importing && !!packId;
   const initialPack =
-    !importing && !note
+    packId && !note
       ? d.packs.find(
           (p) =>
             p.id === packId &&
-            p.type === "note" &&
+            p.type === (mode === "quiz" ? "quiz" : "note") &&
             !p.archived &&
             (!subjectId || p.subjectId === subjectId),
         )
@@ -110,7 +111,17 @@ export function Editor({
   const [source, setSource] = useState<Pack["source"]>(
     importing ? "AI生成" : "手動",
   );
-  const [pid, setPid] = useState(note?.packId || initialPack?.id || "");
+  const [pid, setPid] = useState(
+    note?.packId || initialPack?.id || (importing ? "+" : ""),
+  );
+  const resetDestination = () => {
+    if (pid !== "+") setPid(importing ? "+" : "");
+  };
+  const switchType = (nextQuiz: boolean) => {
+    if (nextQuiz === quiz) return;
+    setQuiz(nextQuiz);
+    setPid("+");
+  };
   const [today] = useState(localDate);
   const [packName, setPackName] = useState<string>();
   const [description, setDescription] = useState("");
@@ -168,14 +179,25 @@ export function Editor({
   const chapterName = newChapter ? name.trim() : selected?.name || "未指定章節";
   const type = quiz ? "quiz" : "note";
   const packs = d.packs.filter((p) => p.subjectId === sid && p.type === type);
-  const availablePacks = packs.filter(
+  const currentPacks = packs.filter(
     (p) =>
       !newChapter &&
       p.chapterId === (selected?.id ?? null) &&
       (!p.archived || p.id === note?.packId),
   );
-  const selectedPack = availablePacks.find((p) => p.id === pid);
-  const createPack = importing || pid === "+";
+  const selectedPack = currentPacks.find((p) => p.id === pid);
+  const createPack = pid === "+";
+  // List all destinations in the subject. Choosing a pack also chooses its
+  // chapter, including the unassigned chapter used by imported paths.
+  const destinations = new Map<string | null, Pack[]>();
+  if (importing && !targeted) {
+    for (const pack of packs) {
+      if (pack.archived) continue;
+      const group = destinations.get(pack.chapterId) ?? [];
+      group.push(pack);
+      destinations.set(pack.chapterId, group);
+    }
+  }
   const defaultName = suggestedName(
     today + (importing ? " 匯入的" : " 的") + (quiz ? "測驗" : "筆記"),
     packs,
@@ -214,6 +236,10 @@ export function Editor({
   };
   const fileInput = async (file: File) => {
     if (file.name.toLowerCase().endsWith(".json")) {
+      if (targeted) {
+        setError("請選擇 .md 或 .txt，完整備份請從「備份與還原」載入。");
+        return;
+      }
       if (!dirty || window.confirm("切換至備份還原並放棄目前的內容？"))
         open({ kind: "backup", file });
       return;
@@ -228,8 +254,8 @@ export function Editor({
       const text = await file.text();
       setRaw(images.compact(text));
       setError(text.trim() ? "" : "檔案內容是空的。");
-      if (importing)
-        setQuiz(
+      if (importing && !targeted && !selectedPack)
+        switchType(
           /^\s*Q\s*[:：]/im.test(text) && /^\s*ANSWER\s*[:：]/im.test(text),
         );
     } catch {
@@ -299,8 +325,8 @@ export function Editor({
       setError("已有相同章節，請直接選取。");
       return false;
     }
-    if (!createPack && pid && !selectedPack) {
-      setError("此筆記包不屬於所選章節，請重新選擇。");
+    if (!createPack && (importing || pid) && !selectedPack) {
+      setError("找不到符合科目與章節的包，請重新選擇。");
       return false;
     }
     setError("");
@@ -382,16 +408,61 @@ export function Editor({
           ? "已匯入筆記"
           : "已儲存筆記",
       () => {
+        if (targeted) {
+          open(null);
+          return;
+        }
         go(quiz ? "subject/" + subjectId + "/quiz" : "note/" + id);
         if (practice && packId)
           open({ kind: "setup", subjectId, chapterId, packId, scope: "pack" });
       },
     );
   };
+  if (targeted && !selectedPack)
+    return (
+      <Dialog title="無法匯入">
+        找不到可用的目標包，請確認該包尚未刪除或封存。
+      </Dialog>
+    );
+  const packLabel = quiz ? "測驗包" : "筆記包";
+  const sourcePicker = (
+    <label>
+      {createPack ? "來源" : "題目來源"}
+      <select
+        aria-label={createPack ? "來源" : "題目來源"}
+        value={source}
+        onChange={(e) => setSource(e.target.value as Pack["source"])}
+      >
+        <option>AI生成</option>
+        <option>手動</option>
+        <option>考古題</option>
+      </select>
+    </label>
+  );
+  const destinationSummary = importing && selectedPack && (
+    <div className="editorPackSummary">
+      <Layers3 />
+      <div>
+        <span>將加入既有{packLabel}</span>
+        <strong>{selectedPack.name}</strong>
+        {selectedPack.description && <p>{selectedPack.description}</p>}
+      </div>
+    </div>
+  );
   return (
     <Dialog
       wide
-      title={importing ? "匯入資料" : note ? "編輯筆記" : "新增筆記"}
+      title={
+        targeted
+          ? quiz
+            ? "匯入測驗"
+            : "匯入筆記"
+          : importing
+            ? "匯入資料"
+            : note
+              ? "編輯筆記"
+              : "新增筆記"
+      }
       onClose={close}
       footer={
         <>
@@ -422,7 +493,7 @@ export function Editor({
           )}
           {(!importing || preview) && !parsed.errors.length && (
             <>
-              {quiz && (
+              {quiz && !targeted && (
                 <button
                   className="btn playNow"
                   onClick={() => save(true)}
@@ -459,29 +530,35 @@ export function Editor({
         >
           {importing && (
             <div className="editorMode">
-              <div className="choices">
-                <button
-                  className="btn"
-                  aria-pressed={!quiz}
-                  onClick={() => setQuiz(false)}
-                >
-                  <FileText />
-                  筆記
-                </button>
-                <button
-                  className="btn"
-                  aria-pressed={quiz}
-                  onClick={() => setQuiz(true)}
-                >
-                  <ListChecks />
-                  測驗
-                </button>
-              </div>
+              {targeted ? (
+                <div className="hint trail">
+                  {subject?.name} / {chapterName}
+                </div>
+              ) : (
+                <div className="choices">
+                  <button
+                    className="btn"
+                    aria-pressed={!quiz}
+                    onClick={() => switchType(false)}
+                  >
+                    <FileText />
+                    筆記
+                  </button>
+                  <button
+                    className="btn"
+                    aria-pressed={quiz}
+                    onClick={() => switchType(true)}
+                  >
+                    <ListChecks />
+                    測驗
+                  </button>
+                </div>
+              )}
               <input
                 hidden
                 ref={uploader}
                 type="file"
-                accept=".md,.txt,.json"
+                accept={targeted ? ".md,.txt" : ".md,.txt,.json"}
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (f) fileInput(f);
@@ -498,109 +575,160 @@ export function Editor({
               </button>
             </div>
           )}
-          <div className="fields">
-            <label>
-              科目
-              <select
-                aria-label="科目"
-                value={sid}
-                onChange={(e) => {
-                  setSid(e.target.value);
-                  setCid(undefined);
-                  if (pid !== "+") setPid("");
-                  setName("");
-                }}
-              >
-                <option value="" disabled>
-                  請選擇科目
-                </option>
-                {d.subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}（{s.category}）
-                  </option>
-                ))}
-                <option value="+">＋ 新增科目</option>
-              </select>
-            </label>
-            {sid === "+" && (
-              <>
-                <label>
-                  科目名稱
-                  <input
-                    value={newSubject}
-                    onChange={(e) => setNewSubject(e.target.value)}
-                  />
-                </label>
-                <label>
-                  分類
-                  <select
-                    aria-label="分類"
-                    value={category}
-                    onChange={(e) =>
-                      setCategory(e.target.value as typeof category)
-                    }
-                  >
-                    <option>大學課程</option>
-                    <option>研究所科目</option>
-                  </select>
-                </label>
-              </>
-            )}
-            {chapters.length > 0 && (
+          {!targeted && (
+            <div className="fields">
               <label>
-                章節
+                科目
                 <select
-                  aria-label="章節"
-                  value={newChapter ? "+" : (selected?.id ?? "")}
+                  aria-label="科目"
+                  value={sid}
                   onChange={(e) => {
-                    setCid(e.target.value || null);
-                    if (pid !== "+") setPid("");
+                    setSid(e.target.value);
+                    setCid(undefined);
+                    resetDestination();
                     setName("");
                   }}
                 >
-                  <option value="">未指定章節</option>
-                  {chapters.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
+                  <option value="" disabled>
+                    請選擇科目
+                  </option>
+                  {d.subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}（{s.category}）
                     </option>
                   ))}
-                  <option value="+">＋ 新增章節</option>
+                  <option value="+">＋ 新增科目</option>
                 </select>
               </label>
-            )}
-            {(newChapter || !chapters.length) && (
-              <label>
-                新章節名稱
-                <input
-                  placeholder={chapters.length ? "請輸入名稱" : "選填，可留白"}
-                  value={name}
-                  onChange={(e) => {
-                    if (pid !== "+" && e.target.value.trim()) setPid("");
-                    setName(e.target.value);
-                  }}
-                />
-              </label>
-            )}
-            {!importing && (
-              <label>
-                筆記包
-                <select
-                  aria-label="筆記包"
-                  value={pid}
-                  onChange={(e) => setPid(e.target.value)}
-                >
-                  <option value="">未分包</option>
-                  {availablePacks.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                      {p.archived ? "（已封存）" : ""}
-                    </option>
-                  ))}
-                  <option value="+">＋ 新增筆記包</option>
-                </select>
-              </label>
-            )}
-          </div>
+              {sid === "+" && (
+                <>
+                  <label>
+                    科目名稱
+                    <input
+                      value={newSubject}
+                      onChange={(e) => setNewSubject(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    分類
+                    <select
+                      aria-label="分類"
+                      value={category}
+                      onChange={(e) =>
+                        setCategory(e.target.value as typeof category)
+                      }
+                    >
+                      <option>大學課程</option>
+                      <option>研究所科目</option>
+                    </select>
+                  </label>
+                </>
+              )}
+              {chapters.length > 0 && (
+                <label>
+                  章節
+                  <select
+                    aria-label="章節"
+                    value={newChapter ? "+" : (selected?.id ?? "")}
+                    disabled={importing && !!selectedPack}
+                    onChange={(e) => {
+                      setCid(e.target.value || null);
+                      resetDestination();
+                      setName("");
+                    }}
+                  >
+                    <option value="">未指定章節</option>
+                    {chapters.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                    <option value="+">＋ 新增章節</option>
+                  </select>
+                </label>
+              )}
+              {(!importing || !selectedPack) &&
+                (newChapter || !chapters.length) && (
+                  <label>
+                    新章節名稱
+                    <input
+                      placeholder={
+                        chapters.length ? "請輸入名稱" : "選填，可留白"
+                      }
+                      value={name}
+                      onChange={(e) => {
+                        if (e.target.value.trim()) resetDestination();
+                        setName(e.target.value);
+                      }}
+                    />
+                  </label>
+                )}
+              {destinations.size > 0 && (
+                <label>
+                  匯入至
+                  <select
+                    aria-label="匯入至"
+                    value={pid}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      const pack = packs.find((p) => p.id === id);
+                      if (pack) {
+                        setCid(pack.chapterId);
+                        setName("");
+                      }
+                      setPid(id);
+                    }}
+                  >
+                    <option value="+">＋ 新增{packLabel}</option>
+                    {[...chapters, { id: null, name: "未指定章節" }].map(
+                      (chapter) => {
+                        const list = destinations.get(chapter.id);
+                        return (
+                          list && (
+                            <optgroup
+                              key={chapter.id ?? ""}
+                              label={chapter.name}
+                            >
+                              {list.map((pack) => (
+                                <option key={pack.id} value={pack.id}>
+                                  {pack.name}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )
+                        );
+                      },
+                    )}
+                  </select>
+                </label>
+              )}
+              {!importing && (
+                <label>
+                  筆記包
+                  <select
+                    aria-label="筆記包"
+                    value={pid}
+                    onChange={(e) => setPid(e.target.value)}
+                  >
+                    <option value="">未分包</option>
+                    {currentPacks.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                        {p.archived ? "（已封存）" : ""}
+                      </option>
+                    ))}
+                    <option value="+">＋ 新增筆記包</option>
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
+          {destinationSummary && (
+            <div className={quiz ? "editorPack" : undefined}>
+              {destinationSummary}
+              {quiz && sourcePicker}
+            </div>
+          )}
           {createPack && (
             <div className="editorPack">
               <div>
@@ -629,18 +757,7 @@ export function Editor({
                   onChange={(e) => setPackName(e.target.value)}
                 />
               </div>
-              <label>
-                來源
-                <select
-                  aria-label="來源"
-                  value={source}
-                  onChange={(e) => setSource(e.target.value as Pack["source"])}
-                >
-                  <option>AI生成</option>
-                  <option>手動</option>
-                  <option>考古題</option>
-                </select>
-              </label>
+              {sourcePicker}
               {showDescription && (
                 <label className="editorPackDescription">
                   包說明
@@ -731,7 +848,9 @@ export function Editor({
               {quiz
                 ? "每題以 --- 分隔。多選用 A, C，是非用 True/False，填空省略選項。"
                 : "支援公式、程式碼與直接貼上圖片。"}
-              {importing && " 可載入 .md、.txt 或 .json 備份。"}
+              {targeted
+                ? " 可載入 .md 或 .txt。"
+                : importing && " 可載入 .md、.txt 或 .json 備份。"}
             </p>
           </div>
         </div>
@@ -746,12 +865,13 @@ export function Editor({
           <div className="hint trail">
             <BookOpen />
             {subject?.name || newSubject} / {chapterName} /{" "}
-            {createPack
+            {importing || createPack
               ? quiz
                 ? "測驗預覽"
                 : "筆記預覽"
               : selectedPack?.name || "未分包"}
           </div>
+          {destinationSummary}
           {createPack && (
             <div className="editorPackSummary">
               <Layers3 />

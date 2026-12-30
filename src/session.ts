@@ -14,6 +14,7 @@ export interface QuizOptions {
   subjectId?: string;
   chapterId?: string | null;
   packId?: string;
+  nodeId?: string;
 }
 
 export function setupScopes({

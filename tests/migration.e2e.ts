@@ -4,13 +4,22 @@ import { legacySampleLibrary } from "../src/samples";
 import {
   collections,
   legacyCollections,
+  migrateLegacy,
   type LegacyLibrary,
   type Library,
 } from "../src/model";
 
-// A blank, same-origin page installs the real v1 schema before any v2 module
+// A blank, same-origin page installs an older schema before the current app
 // runs. The route is intercepted in the test context, also on GitHub Pages.
-async function installV1(page: Page, source: LegacyLibrary) {
+type PackLibrary = Omit<
+  Library,
+  "learningPaths" | "pathNodes" | "nodeProgress"
+>;
+async function installOlderVersion(
+  page: Page,
+  source: LegacyLibrary | PackLibrary,
+  backup?: LegacyLibrary,
+) {
   await page.route("**/__legacy_fixture", (r) =>
     r.fulfill({
       contentType: "text/html",
@@ -19,13 +28,20 @@ async function installV1(page: Page, source: LegacyLibrary) {
   );
   await page.goto("./__legacy_fixture");
   await page.evaluate(
-    (data) =>
+    ({ data, backup }) =>
       new Promise<void>((resolve, reject) => {
-        const request = indexedDB.open("StudyShelf-v1", 1);
+        const request = indexedDB.open("StudyShelf-v1", backup ? 2 : 1);
         request.onerror = () => reject(request.error);
         request.onupgradeneeded = () => {
           const db = request.result;
-          db.createObjectStore("meta").put(37, "revision");
+          const meta = db.createObjectStore("meta");
+          meta.put(37, "revision");
+          if (backup) {
+            meta.put("2026-01-01T00:00:00.000Z", "backupCreatedAt");
+            const store = db.createObjectStore("prePackBackup");
+            for (const [table, items] of Object.entries(backup))
+              for (const item of items) store.add(item, [table, item.id]);
+          }
           for (const [table, items] of Object.entries(data)) {
             const store = db.createObjectStore(table, { keyPath: "id" });
             for (const row of items) store.add(row);
@@ -34,13 +50,14 @@ async function installV1(page: Page, source: LegacyLibrary) {
         request.onsuccess = () => {
           // Keep a v1 connection open to check that upgrades wait for other tabs.
           const db = request.result;
+          if (backup) db.close();
           window.addEventListener("release-legacy", () => db.close(), {
             once: true,
           });
           resolve();
         };
       }),
-    source,
+    { data: source, backup },
   );
 }
 
@@ -92,7 +109,7 @@ test("v1 waits for other tabs, snapshots all seven tables before migration, and 
     createdAt: new Date().toISOString(),
   });
   const legacy = await context.newPage();
-  await installV1(legacy, source);
+  await installOlderVersion(legacy, source);
   await page.goto("./");
   await expect(page.getByText(/舊版分頁/)).toBeVisible();
   await legacy.evaluate(() =>
@@ -103,7 +120,9 @@ test("v1 waits for other tabs, snapshots all seven tables before migration, and 
   const old = await download<LegacyLibrary>(page, "下載升級前自動備份");
   const saved = await download<Library>(page, "匯出 JSON 備份");
   expect(old.version).toBe(1);
-  expect(saved.version).toBe(2);
+  expect(saved.version).toBe(3);
+  expect(saved.data.learningPaths).toHaveLength(1);
+  expect(saved.data.pathNodes).toHaveLength(2);
   expect(Object.keys(old.data).sort()).toEqual([...legacyCollections].sort());
   for (const table of legacyCollections) {
     const original = source[table].sort(sorted);
@@ -132,4 +151,70 @@ test("v1 waits for other tabs, snapshots all seven tables before migration, and 
     expect(again.data[table].sort(sorted)).toEqual(
       saved.data[table].sort(sorted),
     );
+});
+
+test("v2 adds the sample path once, preserves all records and the original v1 snapshot, and restores a v2 file without reseeding", async ({
+  page,
+}) => {
+  const original = legacySampleLibrary();
+  const {
+    learningPaths: _paths,
+    pathNodes: _nodes,
+    nodeProgress: _progress,
+    ...data
+  } = migrateLegacy(original);
+  data.notes[0].content += "\n新筆記內容";
+  data.questions[0].tags = ["保留標籤"];
+  data.answerHistory[0].sessionId = "session-old";
+  data.packs[0].description = "個人修改";
+  await installOlderVersion(page, data, original);
+  await page.goto("./");
+  await button(page, "備份與還原").click();
+  const saved = await download<Library>(page, "匯出 JSON 備份");
+  const backup = await download<LegacyLibrary>(page, "下載升級前自動備份");
+  expect(saved.version).toBe(3);
+  expect(saved.data.learningPaths.map((p) => p.name)).toEqual(["資料結構入門"]);
+  expect(
+    saved.data.pathNodes.sort((a, b) => a.order - b.order).map((n) => n.status),
+  ).toEqual(["available", "locked"]);
+  expect(saved.data.nodeProgress).toEqual([]);
+  for (const table of Object.keys(data) as (keyof PackLibrary)[])
+    expect(saved.data[table].sort(sorted)).toEqual(data[table].sort(sorted));
+  expect(backup.exportedAt).toBe("2026-01-01T00:00:00.000Z");
+  for (const table of legacyCollections)
+    expect(backup.data[table].sort(sorted)).toEqual(
+      original[table].sort(sorted),
+    );
+
+  await page.reload();
+  await button(page, "備份與還原").click();
+  const reloaded = await download<Library>(page, "匯出 JSON 備份");
+  expect(reloaded.data.learningPaths).toEqual(saved.data.learningPaths);
+  expect(reloaded.data.pathNodes.sort(sorted)).toEqual(
+    saved.data.pathNodes.sort(sorted),
+  );
+  await page.locator("dialog input[type=file]").setInputFiles({
+    name: "v2.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({ version: 2, exportedAt: saved.exportedAt, data }),
+    ),
+  });
+  await expect(page.locator(".backupPreview")).toContainText(
+    "舊版備份未包含學習路徑",
+  );
+  await page.getByRole("checkbox").check();
+  await button(page, "確認還原").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await button(page, "備份與還原").click();
+  const restored = await download<Library>(page, "匯出 JSON 備份");
+  expect(restored.data.learningPaths).toEqual([]);
+  expect(restored.data.pathNodes).toEqual([]);
+  expect(restored.data.nodeProgress).toEqual([]);
+  for (const table of Object.keys(data) as (keyof PackLibrary)[])
+    expect(restored.data[table].sort(sorted)).toEqual(data[table]);
+  const old = await download<LegacyLibrary>(page, "下載升級前自動備份");
+  for (const table of legacyCollections)
+    expect(old.data[table].sort(sorted)).toEqual(original[table]);
 });

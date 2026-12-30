@@ -1,0 +1,218 @@
+.pbBody,
+.pbNode,
+.pbPreview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.pbBody {
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.pbBody input:not([type="checkbox"]) {
+  display: block;
+  margin-top: 6px;
+  background: var(--surface);
+}
+.pbSubject,
+.pbHeading,
+.pbPicker button,
+.pbOptions label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pbSubject {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pbSubject span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+.pbHeading {
+  justify-content: space-between;
+}
+.pbHeading strong {
+  color: color-mix(in srgb, var(--hot) 77%, var(--text));
+}
+.pbHeading .icon:disabled {
+  opacity: 0.32;
+  pointer-events: none;
+}
+.pbBody textarea {
+  display: block;
+  height: clamp(185px, 40dvh, 365px);
+  resize: vertical;
+  font:
+    14px/1.6 ui-monospace,
+    monospace;
+  border-radius: 13px;
+}
+.pbBody .hint,
+.pbIntro p,
+.pbPreview p,
+.pbPreview small,
+.pbOptions p,
+.pbOptions small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  line-height: 1.65;
+}
+.pbIntro h3 {
+  font-size: 17px;
+}
+.pbIntro p {
+  margin-top: 4px;
+}
+.pbPreview {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  gap: 0;
+}
+.pbPreview li {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 13px;
+  padding: 0 0 18px;
+}
+.pbPreview li:last-child {
+  padding-bottom: 0;
+}
+.pbPreview li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 33px;
+  left: 15px;
+  bottom: 3px;
+  border-left: 2px dotted var(--line);
+}
+.pbNumber {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--warm);
+  color: color-mix(in srgb, var(--hot) 75%, var(--text));
+  font-size: 16px;
+  font-weight: 800;
+}
+.pbPreview strong {
+  font-size: 16px;
+}
+.pbPreview p {
+  margin: 3px 0;
+}
+.pbPreview small {
+  display: inline-block;
+  border-radius: 6px;
+  background: var(--subtle);
+  padding: 2px 7px;
+}
+.pbNode {
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  padding: 10px 15px 15px;
+  gap: 12px;
+}
+.pbFields,
+.pbPickers {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.pbFields {
+  grid-template-columns: minmax(0, 1fr) 106px 112px;
+  font-size: 13px;
+}
+.pbPicker {
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.pbPicker button {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.pbPicker button svg {
+  width: 17px;
+  height: 17px;
+  color: var(--muted);
+}
+.pbPicker button[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.pbPicker button span {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 500;
+}
+.pbOptions {
+  max-height: min(36dvh, 300px);
+  overflow-y: auto;
+  padding: 7px;
+  border-top: 1px solid var(--line);
+}
+.pbOptions input[type="search"] {
+  margin-top: 0;
+}
+.pbOptions label,
+.pbOptions p {
+  border-radius: 8px;
+  padding: 7px;
+}
+.pbOptions label {
+  cursor: pointer;
+}
+.pbOptions label:hover {
+  background: var(--subtle);
+}
+.pbOptions label:has(:checked) {
+  background: var(--warm);
+}
+.pbOptions input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--orange);
+  flex-shrink: 0;
+}
+.pbOptions small {
+  display: block;
+  font-size: 12px;
+}
+.pbAdd {
+  border-style: dashed;
+}
+@media (max-width: 580px) {
+  .pbNode {
+    padding: 7px 12px 12px;
+    gap: 8px;
+  }
+  .pbPickers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pbFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pbFields label:first-child {
+    grid-column: 1/-1;
+  }
+  .pbBody {
+    gap: 13px;
+  }
+  .pbBody textarea {
+    font-size: 16px;
+  }
+}

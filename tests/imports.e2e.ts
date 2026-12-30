@@ -151,3 +151,90 @@ test("手寫筆記可歸入匯入包、編輯移至新章節與新包，並可�
     (await library(page)).notes.find((n) => n.title === "親寫摘要"),
   ).toMatchObject({ packId: null, chapterId: chapter.id });
 });
+
+test("一般匯入可選不同章節的既有包，內容和章節配對，不改原本的包", async ({
+  page,
+}) => {
+  await page.goto("./#/subject/demo-0/quiz");
+  const before = await library(page);
+  const target = before.packs.find(
+    (pack) => pack.type === "quiz" && pack.chapterId === "demo-0-c1",
+  )!;
+  await button(page, "匯入測驗").first().click();
+  const destination = field(page, "匯入至");
+  await expect(destination).toHaveValue("+");
+  await field(page, "章節").selectOption("demo-0-c0");
+  await destination.selectOption(target.id);
+  await expect(field(page, "章節")).toHaveValue(target.chapterId!);
+  await expect(field(page, "包名稱")).toHaveCount(0);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "筆記", exact: true })
+    .click();
+  await expect(destination).toHaveValue("+");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "測驗", exact: true })
+    .click();
+  await destination.selectOption(target.id);
+  await field(page, "題目來源").selectOption("考古題");
+  await field(page, "測驗內容").fill("Q: 補充題\nANSWER: 3");
+  await button(page, "預覽解析").click();
+  await expect(page.locator(".editorPackSummary")).toContainText(target.name);
+  await button(page, "確認匯入 1 題").click();
+  const after = await library(page);
+  expect(after.packs).toEqual(before.packs);
+  expect(after.questions).toHaveLength(before.questions.length + 1);
+  expect(after.questions.find((q) => q.question === "補充題")).toMatchObject({
+    subjectId: target.subjectId,
+    chapterId: target.chapterId,
+    packId: target.id,
+    source: "考古題",
+  });
+  expect(after.answerHistory).toEqual(before.answerHistory);
+});
+
+for (const type of ["quiz", "note"] as const) {
+  test("包內直接匯入保留頁面及原有內容 " + type, async ({ page }) => {
+    const quiz = type === "quiz";
+    const packId = "legacy-" + type + "-demo-0-c0";
+    await page.goto("./#/pack/" + packId);
+    const before = await library(page);
+    const target = before.packs.find((pack) => pack.id === packId)!;
+    const route = page.url();
+    await button(page, quiz ? "匯入測驗" : "匯入筆記").click();
+    await expect(page.locator(".editorPackSummary")).toContainText(target.name);
+    await expect(field(page, "包名稱")).toHaveCount(0);
+    if (quiz) {
+      await page.locator('input[accept=".md,.txt"]').setInputFiles({
+        name: "quiz.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("Q: 包內新增\nANSWER: 8"),
+      });
+      await expect(field(page, "測驗內容")).toHaveValue(/包內新增/);
+    } else {
+      await field(page, "Markdown 內容").fill("# 包內新增\n\n補充內容");
+    }
+    await button(page, quiz ? "預覽解析" : "預覽筆記").click();
+    await expect(button(page, "匯入並作答")).toHaveCount(0);
+    await expect(page.locator(".editorPackSummary")).toContainText(target.name);
+    await button(page, quiz ? "確認匯入 1 題" : "確認匯入").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page).toHaveURL(route);
+    await page.reload();
+    await expect(page.locator(".itemList")).toContainText("包內新增");
+    const after = await library(page);
+    expect(after.packs).toEqual(expect.arrayContaining(before.packs));
+    expect(after.packs).toHaveLength(before.packs.length);
+    expect(after.questions).toEqual(expect.arrayContaining(before.questions));
+    expect(after.notes).toEqual(expect.arrayContaining(before.notes));
+    const added = quiz
+      ? after.questions.find((q) => q.question === "包內新增")
+      : after.notes.find((n) => n.title === "包內新增");
+    expect(added).toMatchObject({
+      packId,
+      chapterId: target.chapterId,
+      subjectId: target.subjectId,
+    });
+  });
+}
